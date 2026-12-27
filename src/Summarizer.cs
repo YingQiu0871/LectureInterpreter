@@ -163,8 +163,10 @@ namespace LiveCaptionsTranslator
                 {
                     lock (cursorLock)
                     {
-                        // Looked up again: a new class may have started while the summary was written.
-                        int index = LeftoverOf(lastIdOfLecture);
+                        // Looked up again: a new class may have started while the summary was written. `After` may
+                        // already be `lastIdOfLecture`, moved there by the summary just written.
+                        int index = leftovers.FindIndex(
+                            range => range.After <= lastIdOfLecture && lastIdOfLecture <= range.UpTo);
                         if (index >= 0)
                             leftovers.RemoveAt(index);
                         else
