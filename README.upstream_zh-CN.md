@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="src/LiveCaptions-Translator.ico" width="128" height="128" alt="LiveCaptions Translator图标"/>
+<img src="src/LectureInterpreter.ico" width="128" height="128" alt="LiveCaptions Translator图标"/>
 
 # LiveCaptions Translator
 
