@@ -41,6 +41,17 @@ namespace LiveCaptionsTranslator
             OverlayModeButton.IsCheckedChanged += (s, e) => ShowFloatState();
             BilingualModeButton.IsCheckedChanged += (s, e) => ShowFloatState();
             FloatLock.Changed += OnFloatLockChanged;
+            // Clicking the button while the flyout is open should close it. Avalonia can treat that click as
+            // opening the flyout again, so it stays up until a second click.
+            FloatButton.AddHandler(PointerPressedEvent, (s, e) =>
+            {
+                if (e.GetCurrentPoint(FloatButton).Properties.IsLeftButtonPressed &&
+                    FloatButton.Flyout is Flyout { IsOpen: true } flyout)
+                {
+                    flyout.Hide();
+                    e.Handled = true;
+                }
+            }, RoutingStrategies.Tunnel);
 
             KeyBindings.Add(new KeyBinding
             {
@@ -122,8 +133,15 @@ namespace LiveCaptionsTranslator
             ToggleTopmost(!Topmost);
         }
 
+        private void CloseFloatFlyout()
+        {
+            if (FloatButton.Flyout is Flyout flyout)
+                flyout.Hide();
+        }
+
         private void OverlayModeButton_Click(object? sender, RoutedEventArgs e)
         {
+            CloseFloatFlyout();
             if (OverlayWindow != null)
             {
                 OverlayWindow.Close();
@@ -145,6 +163,7 @@ namespace LiveCaptionsTranslator
 
         private void BilingualModeButton_Click(object? sender, RoutedEventArgs e)
         {
+            CloseFloatFlyout();
             if (BilingualWindow != null)
             {
                 BilingualWindow.Close();
@@ -163,6 +182,7 @@ namespace LiveCaptionsTranslator
 
         private void LockModeButton_Click(object? sender, RoutedEventArgs e)
         {
+            CloseFloatFlyout();
             FloatLock.Locked = LockModeButton.IsChecked == true;
         }
 

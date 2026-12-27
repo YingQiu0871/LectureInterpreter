@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using LiveCaptionsTranslator.models;
 using LiveCaptionsTranslator.utils;
@@ -22,6 +23,9 @@ namespace LiveCaptionsTranslator
         private View view = View.Courses;
         private CourseEntry? currentCourse = null;
         private LectureRecord? currentLecture = null;
+        private readonly HashSet<long> selectedCourses = new();
+        private readonly HashSet<long> selectedLectures = new();
+        private readonly HashSet<long> selectedHistory = new();
 
         private int currentPage = 1;
         private int searchPage = 1;
@@ -110,10 +114,12 @@ namespace LiveCaptionsTranslator
             NotesDraft.IsVisible = RenameLecture.IsVisible;
             Export.IsVisible = view == View.All;
             Delete.IsVisible = Export.IsVisible;
+            DeleteSelected.IsVisible = view != View.Detail;
         }
 
         private async Task ShowCourses()
         {
+            selectedCourses.Clear();
             currentCourse = null;
             currentLecture = null;
             SetView(View.Courses);
@@ -133,6 +139,7 @@ namespace LiveCaptionsTranslator
 
         private async Task ShowLectures(CourseEntry course)
         {
+            selectedLectures.Clear();
             currentCourse = course;
             currentLecture = null;
             SetView(View.Lectures);
@@ -233,16 +240,38 @@ namespace LiveCaptionsTranslator
                 Padding = new Thickness(14, 12),
                 Child = new Grid
                 {
-                    ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+                    ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
                     Children = { picture, text },
                 },
             };
+        }
+
+        // The box that marks a card for "删除选中": only the box, at the right edge of its card.
+        private static CheckBox PickBox(bool selected, Action<bool> set)
+        {
+            var box = new CheckBox
+            {
+                MinWidth = 0,
+                Padding = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Center,
+                IsChecked = selected,
+            };
+            ToolTip.SetTip(box, "选中后，用上面的“删除选中”一起删除");
+            box.IsCheckedChanged += (s, e) => set(box.IsChecked == true);
+            Grid.SetColumn(box, 2);
+            return box;
         }
 
         private Border BuildCourseCard(CourseEntry course)
         {
             var card = BuildCard(FOLDER_ICON, "BrandBrush", "BrandSoftBrush", course.Name, course.Info, course.Name);
             card.Margin = new Thickness(0, 0, 12, 12);
+            if (card.Child is Grid grid)
+                grid.Children.Add(PickBox(selectedCourses.Contains(course.Id), on =>
+                {
+                    if (on) selectedCourses.Add(course.Id);
+                    else selectedCourses.Remove(course.Id);
+                }));
             AddCardActions(card, () => ShowLectures(course),
                 "重命名", () => RenameCourse(course), "删除（仅空文件夹）", () => DeleteCourse(course));
             return card;
@@ -252,6 +281,12 @@ namespace LiveCaptionsTranslator
         {
             var card = BuildCard(DOCUMENT_ICON, "TextSecondaryBrush", null, lecture.Name, lecture.Info, lecture.Name);
             card.Margin = new Thickness(0, 0, 0, 8);
+            if (card.Child is Grid grid)
+                grid.Children.Add(PickBox(selectedLectures.Contains(lecture.Id), on =>
+                {
+                    if (on) selectedLectures.Add(lecture.Id);
+                    else selectedLectures.Remove(lecture.Id);
+                }));
             AddCardActions(card, () => ShowDetail(lecture),
                 "重命名 / 移到其他课程", async () => await RenameLectureAndRefresh(lecture),
                 "删除这节课", () => DeleteLecture(lecture));
@@ -264,8 +299,12 @@ namespace LiveCaptionsTranslator
         {
             card.PointerReleased += async (s, e) =>
             {
-                if (e.InitialPressMouseButton == MouseButton.Left)
-                    await open();
+                if (e.InitialPressMouseButton != MouseButton.Left)
+                    return;
+                // A click on the pick box marks the card; it does not open it.
+                if (e.Source is CheckBox || (e.Source as Visual)?.FindAncestorOfType<CheckBox>() != null)
+                    return;
+                await open();
             };
             var renameItem = new MenuItem { Header = renameHeader };
             renameItem.Click += (s, e) => rename();
@@ -284,6 +323,7 @@ namespace LiveCaptionsTranslator
 
         private async void AllSentences_Click(object? sender, RoutedEventArgs e)
         {
+            selectedHistory.Clear();
             SetView(View.All);
             await LoadHistory();
         }
@@ -467,6 +507,125 @@ namespace LiveCaptionsTranslator
             await LoadHistory();
         }
 
+        private void HistoryChecked(object? sender, RoutedEventArgs e)
+        {
+            if (sender is not CheckBox { Tag: long id } box)
+                return;
+            if (box.IsChecked == true)
+                selectedHistory.Add(id);
+            else
+                selectedHistory.Remove(id);
+        }
+
+        private async void DeleteSelected_Click(object? sender, RoutedEventArgs e)
+        {
+            if (ClassSession.IsRunning)
+            {
+                SnackbarHost.Show("正在录制时不能批量删除。", "请先点“停止”。", SnackbarType.Warning, timeout: 2);
+                return;
+            }
+            try
+            {
+                if (view == View.All)
+                {
+                    var ids = selectedHistory.ToArray();
+                    if (ids.Length == 0 || !await LectureDialogs.Confirm($"删除选中的 {ids.Length} 条句子？",
+                            "只删除所选历史句子，不删除整节课或已保存文件。", "删除"))
+                        return;
+                    await SQLiteHistoryLogger.DeleteRows(ids);
+                    selectedHistory.Clear();
+                    await LoadHistory();
+                    return;
+                }
+
+                var lectures = new List<LectureRecord>();
+                var courses = new List<CourseEntry>();
+                if (view == View.Courses)
+                {
+                    var all = await LectureStore.LoadCourses();
+                    courses = all.Where(c => selectedCourses.Contains(c.Id)).ToList();
+                    foreach (var course in courses)
+                        lectures.AddRange(await LectureStore.LoadLectures(course.Id));
+                }
+                else if (view == View.Lectures && currentCourse != null)
+                {
+                    var all = await LectureStore.LoadLectures(currentCourse.Id);
+                    lectures = all.Where(l => selectedLectures.Contains(l.Id)).ToList();
+                }
+
+                if (lectures.Count == 0 && courses.Count == 0)
+                    return;
+                if (!await LectureDialogs.Confirm($"删除选中的 {courses.Count} 门课程、{lectures.Count} 节课？",
+                        "原文、译文、小节总结及对应的已保存转录和笔记文件将删除。此操作无法撤销。", "删除"))
+                    return;
+
+                try
+                {
+                    int filesLeft = 0;
+                    foreach (var lecture in lectures)
+                    {
+                        await LectureStore.DeleteLecture(lecture);
+                        filesLeft += DeleteSavedFiles(lecture);
+                    }
+                    foreach (var course in courses)
+                    {
+                        await LectureStore.DeleteCourse(course.Id);
+                        if (Translator.Setting.Lecture.CurrentCourse == course.Name)
+                            Translator.Setting.Lecture.CurrentCourse = string.Empty;
+                    }
+                    if (filesLeft > 0)
+                        SnackbarHost.Show("部分文件仍保留。", $"{filesLeft} 个文件不在当前保存目录或无法删除，请手动检查。",
+                            SnackbarType.Warning, timeout: 5);
+                }
+                finally
+                {
+                    if (view == View.Courses)
+                        await ShowCourses();
+                    else if (view == View.Lectures && currentCourse != null)
+                        await ShowLectures(currentCourse);
+                }
+            }
+            catch (Exception ex)
+            {
+                SnackbarHost.Show("批量删除失败。", ex.Message, SnackbarType.Error, timeout: 5, closeButton: true);
+            }
+        }
+
+        // Removes the saved transcript of a deleted lecture and its notes draft. Only files inside the save folder
+        // are touched. Returns how many files were left where they are.
+        private static int DeleteSavedFiles(LectureRecord lecture)
+        {
+            if (string.IsNullOrWhiteSpace(lecture.FilePath))
+                return 0;
+            int left = 0;
+            try
+            {
+                string root = Path.GetFullPath(LectureDocument.SaveFolder).TrimEnd(Path.DirectorySeparatorChar)
+                              + Path.DirectorySeparatorChar;
+                string path = Path.GetFullPath(lecture.FilePath);
+                if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    return 1;
+                foreach (string file in new[] { path, LectureNotes.DraftPath(lecture) })
+                {
+                    try
+                    {
+                        if (File.Exists(file))
+                            File.Delete(file);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        left++;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // A recorded path that cannot even be read as one: whatever is there stays.
+                left++;
+            }
+            return left;
+        }
+
         private async void Delete_Click(object? sender, RoutedEventArgs e)
         {
             // The class being recorded lives in these tables: its later sentences would belong to no class.
@@ -574,6 +733,7 @@ namespace LiveCaptionsTranslator
                     (history, _) = await SQLiteHistoryLogger.LoadHistoryAsync(currentPage, maxRowPerPage, SearchText);
                 }
                 HistoryList.ItemsSource = history;
+                selectedHistory.Clear();
                 PageNumber.Text = $"{currentPage}/{maxPage}";
             }
             catch (Exception ex)

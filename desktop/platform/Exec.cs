@@ -42,7 +42,8 @@ namespace LiveCaptionsTranslator.utils
             info.Environment["PATH"] = string.Join(Path.PathSeparator, ExtraDirectories.Prepend(path));
         }
 
-        public static ProcessStartInfo Create(string fileName, IEnumerable<string> arguments)
+        public static ProcessStartInfo Create(string fileName, IEnumerable<string> arguments,
+            IReadOnlyDictionary<string, string>? environment = null)
         {
             var info = new ProcessStartInfo(Find(fileName) ?? fileName)
             {
@@ -56,6 +57,11 @@ namespace LiveCaptionsTranslator.utils
             foreach (string argument in arguments)
                 info.ArgumentList.Add(argument);
             ExtendPath(info);
+            if (environment != null)
+            {
+                foreach (var (key, value) in environment)
+                    info.Environment[key] = value;
+            }
             return info;
         }
 
@@ -71,13 +77,14 @@ namespace LiveCaptionsTranslator.utils
         }
 
         // Runs a tool to the end and returns its standard output; null if it is missing, fails or times out.
-        public static async Task<string?> Run(string fileName, IEnumerable<string> arguments, int timeoutMs = 10000)
+        public static async Task<string?> Run(string fileName, IEnumerable<string> arguments, int timeoutMs = 10000,
+            IReadOnlyDictionary<string, string>? environment = null)
         {
             if (!Exists(fileName))
                 return null;
             try
             {
-                using var process = Process.Start(Create(fileName, arguments));
+                using var process = Process.Start(Create(fileName, arguments, environment));
                 if (process == null)
                     return null;
                 var error = process.StandardError.ReadToEndAsync();

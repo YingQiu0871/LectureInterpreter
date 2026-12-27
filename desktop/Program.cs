@@ -16,6 +16,10 @@ namespace LiveCaptionsTranslator
             if (OperatingSystem.IsLinux())
                 utils.LinuxScale.Apply();
 
+            // A second copy would write the same settings and history. `--selftest` has already returned.
+            if (!SingleInstance.ClaimOrHandOff())
+                return 0;
+
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
 
