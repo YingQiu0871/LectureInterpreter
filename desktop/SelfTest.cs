@@ -543,6 +543,22 @@ namespace LiveCaptionsTranslator
                 return sinks[0].Name;
             });
 
+            Check("save folder path case", () =>
+            {
+                string root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "lct-Lectures"))
+                              .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                string same = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "lct-Lectures", "课.md"));
+                string otherCase = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "lct-lectures", "课.md"));
+                if (!HistoryPage.IsInsideSaveFolder(same, root, StringComparison.Ordinal))
+                    throw new InvalidOperationException("a file in the save folder was treated as outside");
+                if (HistoryPage.IsInsideSaveFolder(otherCase, root, StringComparison.Ordinal))
+                    throw new InvalidOperationException("a case-different folder was treated as the save folder");
+                if (OperatingSystem.IsLinux() &&
+                    HistoryPage.SavePathComparison(Path.GetTempPath()) != StringComparison.Ordinal)
+                    throw new InvalidOperationException("Linux save-folder comparison was not case-sensitive");
+                return OperatingSystem.IsLinux() ? "Linux paths stay case-sensitive" : "path containment checked";
+            });
+
             Check("bilingual failure notice", () =>
             {
                 if (BilingualFeed.FailureNotice("[ERROR] 翻译失败：超时") != "翻译失败：超时")
