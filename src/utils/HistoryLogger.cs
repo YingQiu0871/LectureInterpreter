@@ -212,9 +212,33 @@ namespace LiveCaptionsTranslator.utils
                 }
             }
 
+            // Spreadsheet apps treat a cell that starts with = + - @ as a formula. Prefix those with an
+            // apostrophe so exported captions cannot run as formulas; ordinary sentences are unchanged.
+            foreach (var entry in history)
+            {
+                entry.SourceText = CsvSafe(entry.SourceText);
+                entry.TranslatedText = CsvSafe(entry.TranslatedText);
+                entry.TargetLanguage = CsvSafe(entry.TargetLanguage);
+                entry.ApiUsed = CsvSafe(entry.ApiUsed);
+            }
+
             using var writer = new StreamWriter(filePath, false, new UTF8Encoding(true));
             using var csvWriter = new CsvWriter(writer, CultureInfo.InvariantCulture);
             await csvWriter.WriteRecordsAsync(history, token);
+        }
+
+        // Keep ordinary text; neutralize spreadsheet formulas.
+        private static string CsvSafe(string? value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return value ?? string.Empty;
+            int i = 0;
+            while (i < value.Length && value[i] is ' ' or '\t')
+                i++;
+            if (value[0] is '\t' or '\r' or '\n' ||
+                (i < value.Length && value[i] is '=' or '+' or '-' or '@'))
+                return "'" + value;
+            return value;
         }
 
         // DEPRECATED
