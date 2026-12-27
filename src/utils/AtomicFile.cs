@@ -13,7 +13,11 @@ namespace LiveCaptionsTranslator.utils
             if (!string.IsNullOrEmpty(folder))
                 Directory.CreateDirectory(folder);
 
-            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            // Keep the temp name short: Linux caps a file name at 255 bytes, and a lecture name that already
+            // fits as `.md` must still save. Same directory, so the replace stays on one filesystem.
+            string temp = Path.Combine(
+                string.IsNullOrEmpty(folder) ? "." : folder,
+                ".lct-" + Guid.NewGuid().ToString("N") + ".tmp");
             try
             {
                 await File.WriteAllTextAsync(temp, contents, encoding);

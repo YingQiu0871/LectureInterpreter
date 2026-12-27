@@ -299,6 +299,31 @@ namespace LiveCaptionsTranslator
                 return Path.GetFileName(renamed);
             });
 
+            Check("long chinese lecture file", () =>
+            {
+                T Wait<T>(Task<T> task) => task.GetAwaiter().GetResult();
+                var setting = Translator.Setting ?? throw new InvalidOperationException("no settings");
+                setting.Lecture.SaveFolder = Path.Combine(directory, "save");
+                // 75 Chinese characters: the `.md` name is 228 UTF-8 bytes, under Linux's 255-byte limit.
+                // A temp name appended to that destination would exceed the limit and fail a save that used to work.
+                string name = new string('课', 75);
+                long before = Wait(SectionLogger.GetMaxHistoryId());
+                long id = Wait(LectureStore.StartLecture("自测课程", name, DateTime.Now, before));
+                SQLiteHistoryLogger.LogTranslation("Long name.", "长名字。", "zh-CN", "SelfTest").GetAwaiter().GetResult();
+                LectureStore.FinishLecture(id, DateTime.Now, Wait(SectionLogger.GetMaxHistoryId())).GetAwaiter().GetResult();
+                var lecture = Wait(LectureStore.GetLecture(id)) ?? throw new InvalidOperationException("lecture not found");
+                string path = Wait(LectureDocument.Save(lecture));
+                string fileName = Path.GetFileName(path);
+                if (System.Text.Encoding.UTF8.GetByteCount(fileName) != 228 || !File.Exists(path) ||
+                    !File.ReadAllText(path).Contains("长名字。"))
+                    throw new InvalidOperationException("a near-limit Chinese lecture name did not save");
+                string draft = LectureNotes.DraftPath(lecture);
+                AtomicFile.WriteAllTextAsync(draft, "notes", new System.Text.UTF8Encoding(false)).GetAwaiter().GetResult();
+                if (!File.Exists(draft))
+                    throw new InvalidOperationException("the notes draft next to a near-limit name did not save");
+                return $"{System.Text.Encoding.UTF8.GetByteCount(fileName)} bytes";
+            });
+
             Check("pdf slides (PdfPig)", () =>
             {
                 string path = Path.Combine(directory, "slides.pdf");
