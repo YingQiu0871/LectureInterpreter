@@ -260,14 +260,30 @@ namespace LiveCaptionsTranslator.utils
 
         public static async Task RenameLecture(long id, string name, string courseName)
         {
+            long? previousCourse = null;
+            await using (var connection = Open())
+            {
+                await using var read = new SqliteCommand("SELECT CourseId FROM Lecture WHERE Id = @id", connection);
+                read.Parameters.AddWithValue("@id", id);
+                object? value = await read.ExecuteScalarAsync();
+                if (value is not null and not DBNull)
+                    previousCourse = Convert.ToInt64(value);
+            }
+
             long courseId = await AddCourse(courseName);
-            await using var connection = Open();
-            await using var command = new SqliteCommand(
-                "UPDATE Lecture SET Name = @name, CourseId = @course WHERE Id = @id", connection);
-            command.Parameters.AddWithValue("@name", name);
-            command.Parameters.AddWithValue("@course", courseId);
-            command.Parameters.AddWithValue("@id", id);
-            await command.ExecuteNonQueryAsync();
+            await using (var connection = Open())
+            {
+                await using var command = new SqliteCommand(
+                    "UPDATE Lecture SET Name = @name, CourseId = @course WHERE Id = @id", connection);
+                command.Parameters.AddWithValue("@name", name);
+                command.Parameters.AddWithValue("@course", courseId);
+                command.Parameters.AddWithValue("@id", id);
+                await command.ExecuteNonQueryAsync();
+            }
+
+            // The last lecture moved out: the empty course folder is removed from the history list.
+            if (previousCourse is long oldCourse && oldCourse != courseId)
+                await DeleteCourse(oldCourse);
         }
 
         public static async Task SetFilePath(long id, string path)

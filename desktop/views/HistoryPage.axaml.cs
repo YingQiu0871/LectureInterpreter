@@ -349,8 +349,8 @@ namespace LiveCaptionsTranslator
             {
                 await LectureStore.RenameLecture(lecture.Id, chosen.Name, chosen.Course);
                 var renamed = await LectureStore.GetLecture(lecture.Id);
-                if (renamed != null && !string.IsNullOrEmpty(renamed.FilePath))
-                    await LectureDocument.Save(renamed);
+                if (renamed != null)
+                    await LectureDocument.RelocateExisting(renamed);
             }
             catch (Exception ex)
             {
@@ -397,11 +397,16 @@ namespace LiveCaptionsTranslator
                 return;
             }
             if (!await LectureDialogs.Confirm($"要删除“{lecture.Name}”吗？",
-                    "这节课的原文、译文和小节总结都会删除，已保存的文件不受影响。此操作无法撤销！", "删除"))
+                    "这节课的原文、译文和小节总结都会删除。此操作无法撤销！", "删除"))
+                return;
+            bool? deleteFiles = await LectureDialogs.AskDeleteSavedFiles();
+            if (deleteFiles == null)
                 return;
             try
             {
                 await LectureStore.DeleteLecture(lecture);
+                if (deleteFiles == true)
+                    LectureDocument.DeleteSavedFiles(lecture);
             }
             catch (Exception ex)
             {
@@ -418,7 +423,7 @@ namespace LiveCaptionsTranslator
             try
             {
                 var lecture = await LectureStore.GetLecture(currentLecture.Id) ?? currentLecture;
-                string path = await LectureDocument.Save(lecture);
+                string path = await LectureDocument.EnsureSaved(lecture);
                 currentLecture.FilePath = path;
                 LectureDialogs.ShowInFolder(path);
             }
@@ -437,8 +442,7 @@ namespace LiveCaptionsTranslator
             {
                 var lecture = await LectureStore.GetLecture(currentLecture.Id) ?? currentLecture;
                 // The draft goes next to the transcript file, so make sure that exists.
-                if (string.IsNullOrEmpty(lecture.FilePath) || !File.Exists(lecture.FilePath))
-                    await LectureDocument.Save(lecture);
+                await LectureDocument.EnsureSaved(lecture);
                 string? path = await LectureSaving.WriteNotesDraft(lecture);
                 if (path != null)
                     LectureDialogs.ShowInFolder(path);

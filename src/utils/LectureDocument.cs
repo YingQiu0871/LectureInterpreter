@@ -83,6 +83,16 @@ namespace LiveCaptionsTranslator.utils
             return views;
         }
 
+        // Fallback paragraphs join sentences with spaces; Chinese is read without those spaces.
+        public static string JoinSentences(IEnumerable<string> parts)
+        {
+            var texts = parts.Select(part => (part ?? string.Empty).Trim()).Where(part => part.Length > 0).ToList();
+            if (texts.Count == 0)
+                return string.Empty;
+            bool chinese = texts.Any(text => text.Any(TextUtil.isCJChar));
+            return string.Join(chinese ? string.Empty : " ", texts);
+        }
+
         // Refined paragraphs replace the sentences they cover; the sentences after them are kept as they came in
         // (drawn fainter on the caption page while refinement is on, since they will be replaced shortly).
         public static List<HistoryLine> MergeParagraphs(List<HistoryLine> lines, List<ParagraphEntry> paragraphs,
@@ -103,12 +113,25 @@ namespace LiveCaptionsTranslator.utils
                     if (line.Id == paragraphs[p].FirstHistoryId || merged.Count == 0 ||
                         merged[^1].Id < paragraphs[p].FirstHistoryId)
                     {
+                        var covered = lines.Where(item =>
+                            item.Id >= paragraphs[p].FirstHistoryId && item.Id <= paragraphs[p].LastHistoryId).ToList();
+                        string source = paragraphs[p].Source;
+                        string translation = paragraphs[p].Translation;
+                        // Older fallback paragraphs were stored with spaces between Chinese sentences.
+                        if (covered.Count > 0 &&
+                            source == string.Join(" ", covered.Select(item => item.SourceText)))
+                            source = JoinSentences(covered.Select(item => item.SourceText));
+                        var cleaned = covered.Select(item => CleanTranslation(item.TranslatedText))
+                            .Where(text => text.Length > 0).ToList();
+                        if (covered.Count > 0 &&
+                            translation == string.Join(" ", cleaned))
+                            translation = JoinSentences(cleaned);
                         merged.Add(new HistoryLine
                         {
                             Id = line.Id,
                             Time = paragraphs[p].Time,
-                            SourceText = paragraphs[p].Source,
-                            TranslatedText = paragraphs[p].Translation,
+                            SourceText = source,
+                            TranslatedText = translation,
                         });
                     }
                     continue;
@@ -171,10 +194,10 @@ namespace LiveCaptionsTranslator.utils
                 foreach (var line in section.Lines)
                 {
                     sb.AppendLine($"`{line.Time:HH:mm:ss}` {line.SourceText}");
-                    sb.AppendLine();
                     string translated = CleanTranslation(line.TranslatedText);
                     if (!string.IsNullOrEmpty(translated))
                     {
+                        sb.AppendLine();
                         sb.AppendLine($"> {translated}");
                         sb.AppendLine();
                     }
@@ -225,8 +248,7 @@ namespace LiveCaptionsTranslator.utils
             return stem.Length == 0 ? "未命名" : stem;
         }
 
-        // Writes <save folder>\<course>\<lecture name>.md (replacing this lecture's earlier file) and returns its path.
-        public static async Task<string> Save(LectureRecord lecture)
+        private static string DestinationPath(LectureRecord lecture)
         {
             string folder = Path.Combine(SaveFolder, SafeFileName(lecture.CourseName, FileNameByteLimit));
             Directory.CreateDirectory(folder);
@@ -234,6 +256,90 @@ namespace LiveCaptionsTranslator.utils
             for (int n = 2; File.Exists(path) &&
                             !string.Equals(path, lecture.FilePath, StringComparison.OrdinalIgnoreCase); n++)
                 path = Path.Combine(folder, $"{LectureFileStem(lecture.Name, $" ({n})")} ({n}).md");
+            return path;
+        }
+
+        // The Markdown already on disk, if it is there. Opening a location or renaming must not rewrite it.
+        public static bool ExistingFile(LectureRecord lecture, out string path)
+        {
+            path = lecture.FilePath ?? string.Empty;
+            return !string.IsNullOrEmpty(path) && File.Exists(path);
+        }
+
+        // Generate from the library only when the file is missing.
+        public static async Task<string> EnsureSaved(LectureRecord lecture)
+        {
+            if (ExistingFile(lecture, out string path))
+                return path;
+            return await Save(lecture);
+        }
+
+        // After a rename or a move: keep an existing file (under the new name), generate only when it is missing.
+        public static async Task<string> RelocateExisting(LectureRecord lecture)
+        {
+            if (!ExistingFile(lecture, out string oldPath))
+                return await Save(lecture);
+
+            string path = DestinationPath(lecture);
+            if (string.Equals(path, oldPath, StringComparison.OrdinalIgnoreCase))
+                return oldPath;
+
+            string oldDraft = LectureNotes.DraftPath(lecture);
+            File.Move(oldPath, path);
+            await LectureStore.SetFilePath(lecture.Id, path);
+            lecture.FilePath = path;
+            try
+            {
+                string draft = LectureNotes.DraftPath(lecture);
+                if (File.Exists(oldDraft) && !File.Exists(draft))
+                    File.Move(oldDraft, draft);
+            }
+            catch (Exception)
+            {
+                // Best effort: the draft stays where it was.
+            }
+            return path;
+        }
+
+        // Removes the saved transcript of a deleted lecture and its notes draft. Only files inside the save folder
+        // are touched. Returns how many files were left where they are.
+        public static int DeleteSavedFiles(LectureRecord lecture)
+        {
+            if (string.IsNullOrWhiteSpace(lecture.FilePath))
+                return 0;
+            int left = 0;
+            try
+            {
+                string root = Path.GetFullPath(SaveFolder).TrimEnd(Path.DirectorySeparatorChar)
+                    + Path.DirectorySeparatorChar;
+                string path = Path.GetFullPath(lecture.FilePath);
+                if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    return 1;
+                foreach (string file in new[] { path, LectureNotes.DraftPath(lecture) })
+                {
+                    try
+                    {
+                        if (File.Exists(file))
+                            File.Delete(file);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        left++;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // A recorded path that cannot even be read as one: whatever is there stays.
+                left++;
+            }
+            return left;
+        }
+
+        // Writes <save folder>\<course>\<lecture name>.md (replacing this lecture's earlier file) and returns its path.
+        public static async Task<string> Save(LectureRecord lecture)
+        {
+            string path = DestinationPath(lecture);
 
             string markdown = await ToMarkdown(lecture);
             await AtomicFile.WriteAllTextAsync(path, markdown, new UTF8Encoding(false));
