@@ -409,7 +409,11 @@ namespace LiveCaptionsTranslator
             {
                 await LectureStore.DeleteLecture(lecture);
                 if (deleteFiles == true)
-                    LectureDocument.DeleteSavedFiles(lecture);
+                {
+                    int filesLeft = LectureDocument.DeleteSavedFiles(lecture);
+                    if (filesLeft > 0)
+                        SnackbarHost.Show("部分文件仍保留。", $"{filesLeft} 个文件不在当前保存目录或无法删除，请手动检查。", SnackbarType.Warning, timeout: 5);
+                }
             }
             catch (Exception ex)
             {

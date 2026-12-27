@@ -84,13 +84,22 @@ namespace LiveCaptionsTranslator.utils
         }
 
         // Fallback paragraphs join sentences with spaces; Chinese is read without those spaces.
+        // The separator is chosen at each boundary, so a mixed batch does not glue English fragments.
         public static string JoinSentences(IEnumerable<string> parts)
         {
             var texts = parts.Select(part => (part ?? string.Empty).Trim()).Where(part => part.Length > 0).ToList();
             if (texts.Count == 0)
                 return string.Empty;
-            bool chinese = texts.Any(text => text.Any(TextUtil.isCJChar));
-            return string.Join(chinese ? string.Empty : " ", texts);
+            var joined = new StringBuilder(texts[0]);
+            for (int i = 1; i < texts.Count; i++)
+            {
+                string previous = texts[i - 1];
+                string next = texts[i];
+                if (!TextUtil.isCJChar(previous[^1]) || !TextUtil.isCJChar(next[0]))
+                    joined.Append(' ');
+                joined.Append(next);
+            }
+            return joined.ToString();
         }
 
         // Refined paragraphs replace the sentences they cover; the sentences after them are kept as they came in
@@ -313,7 +322,11 @@ namespace LiveCaptionsTranslator.utils
                 string root = Path.GetFullPath(SaveFolder).TrimEnd(Path.DirectorySeparatorChar)
                     + Path.DirectorySeparatorChar;
                 string path = Path.GetFullPath(lecture.FilePath);
-                if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                // Windows paths ignore case; Linux does not, so Lectures and lectures are different folders.
+                var comparison = OperatingSystem.IsWindows()
+                    ? StringComparison.OrdinalIgnoreCase
+                    : StringComparison.Ordinal;
+                if (!path.StartsWith(root, comparison))
                     return 1;
                 foreach (string file in new[] { path, LectureNotes.DraftPath(lecture) })
                 {

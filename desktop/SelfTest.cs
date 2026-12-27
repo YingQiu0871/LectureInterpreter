@@ -394,7 +394,31 @@ namespace LiveCaptionsTranslator
                     throw new InvalidOperationException("Chinese sentences were joined with spaces");
                 if (LectureDocument.JoinSentences(new[] { "Hello.", "World." }) != "Hello. World.")
                     throw new InvalidOperationException("English sentences lost their spaces");
+                if (LectureDocument.JoinSentences(new[] { "Hi 中文.", "This is", "an example." }) !=
+                    "Hi 中文. This is an example.")
+                    throw new InvalidOperationException("a mixed batch glued English fragments");
                 return "joined";
+            });
+
+            Check("saved files stay inside the save folder", () =>
+            {
+                if (OperatingSystem.IsWindows())
+                    return "windows paths ignore case";
+                var setting = Translator.Setting ?? throw new InvalidOperationException("no settings");
+                string upper = Path.Combine(directory, "Lectures");
+                string lower = Path.Combine(directory, "lectures");
+                Directory.CreateDirectory(upper);
+                Directory.CreateDirectory(lower);
+                if (!Directory.Exists(upper) || !Directory.Exists(lower) ||
+                    string.Equals(upper, lower, StringComparison.Ordinal))
+                    return "this filesystem does not keep the two names apart";
+                string file = Path.Combine(upper, "keep.md");
+                File.WriteAllText(file, "keep");
+                setting.Lecture.SaveFolder = lower;
+                int left = LectureDocument.DeleteSavedFiles(new LectureRecord { FilePath = file });
+                if (left == 0 || !File.Exists(file))
+                    throw new InvalidOperationException("a file outside the current save folder was deleted");
+                return "kept";
             });
 
             Check("long chinese lecture file", () =>
