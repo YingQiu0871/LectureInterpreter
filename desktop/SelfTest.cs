@@ -378,8 +378,33 @@ namespace LiveCaptionsTranslator
                 AtomicFile.WriteAllTextAsync(overflowDraft, "notes", new System.Text.UTF8Encoding(false))
                     .GetAwaiter().GetResult();
                 if (!File.Exists(overflowPath) || !File.Exists(overflowDraft) ||
-                    System.Text.Encoding.UTF8.GetByteCount(Path.GetFileName(overflowDraft)) > 255)
+                    (!OperatingSystem.IsWindows() &&
+                     System.Text.Encoding.UTF8.GetByteCount(Path.GetFileName(overflowDraft)) > 255))
                     throw new InvalidOperationException("an over-limit Chinese lecture name did not save with its notes");
+
+                // Same near-limit name twice: the second transcript is "<name> (2).md", and its notes draft
+                // must still fit the 255-byte name limit on Linux/macOS.
+                string shared = new string('课', 79);
+                string? secondDraft = null;
+                for (int i = 0; i < 2; i++)
+                {
+                    long sharedId = Wait(LectureStore.StartLecture("自测课程", shared, DateTime.Now,
+                        Wait(SectionLogger.GetMaxHistoryId())));
+                    SQLiteHistoryLogger.LogTranslation("Same name.", "同名。", "zh-CN", "SelfTest")
+                        .GetAwaiter().GetResult();
+                    LectureStore.FinishLecture(sharedId, DateTime.Now, Wait(SectionLogger.GetMaxHistoryId()))
+                        .GetAwaiter().GetResult();
+                    var sharedLecture = Wait(LectureStore.GetLecture(sharedId))
+                        ?? throw new InvalidOperationException("lecture not found");
+                    Wait(LectureDocument.Save(sharedLecture));
+                    secondDraft = LectureNotes.DraftPath(sharedLecture);
+                    AtomicFile.WriteAllTextAsync(secondDraft, "notes", new System.Text.UTF8Encoding(false))
+                        .GetAwaiter().GetResult();
+                }
+                if (secondDraft == null || !File.Exists(secondDraft) ||
+                    (!OperatingSystem.IsWindows() &&
+                     System.Text.Encoding.UTF8.GetByteCount(Path.GetFileName(secondDraft)) > 255))
+                    throw new InvalidOperationException("the notes draft next to a duplicate near-limit name did not save");
                 return $"{System.Text.Encoding.UTF8.GetByteCount(fileName)} bytes";
             });
 
