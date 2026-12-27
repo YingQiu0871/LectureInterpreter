@@ -183,7 +183,24 @@ namespace LiveCaptionsTranslator.utils
             return sb.ToString();
         }
 
-        private static string SafeFileName(string name, int maxBytes = 200)
+        // Linux/macOS NAME_MAX is 255 bytes. Notes add " 笔记初稿.md"; a duplicate lecture name also
+        // adds " (2)" to the stem, and that notes file still has to fit.
+        private const int FileNameByteLimit = 255;
+        private const string NotesFileSuffix = " 笔记初稿.md";
+        private const string CollisionSuffix = " (2)";
+        private static readonly int LectureStemByteLimit =
+            FileNameByteLimit
+            - Encoding.UTF8.GetByteCount(NotesFileSuffix)
+            - Encoding.UTF8.GetByteCount(CollisionSuffix);
+
+        private static string TruncateUtf8(string text, int maxBytes)
+        {
+            while (text.Length > 0 && Encoding.UTF8.GetByteCount(text) > maxBytes)
+                text = text[..^(char.IsLowSurrogate(text[^1]) ? 2 : 1)];
+            return text;
+        }
+
+        private static string SafeFileName(string name, int? maxBytes = null)
         {
             var invalid = Path.GetInvalidFileNameChars();
             var cleaned = new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim().TrimEnd('.');
@@ -193,22 +210,30 @@ namespace LiveCaptionsTranslator.utils
             // room for " (2).md" and " 笔记初稿.md". A folder name has no suffix and may use all 255, so
             // that courses keep the folders they have.
             if (!OperatingSystem.IsWindows())
-            {
-                while (Encoding.UTF8.GetByteCount(cleaned) > maxBytes)
-                    cleaned = cleaned[..^(char.IsLowSurrogate(cleaned[^1]) ? 2 : 1)];
-            }
+                cleaned = TruncateUtf8(cleaned, maxBytes ?? LectureStemByteLimit);
             return cleaned.Length == 0 ? "未命名" : cleaned;
+        }
+
+        private static string LectureFileStem(string lectureName, string collision)
+        {
+            string stem = SafeFileName(lectureName);
+            if (OperatingSystem.IsWindows() || collision.Length == 0)
+                return stem;
+            // " (10)" is longer than the reserved " (2)": shrink this copy so its notes draft still fits.
+            int maxStem = FileNameByteLimit - Encoding.UTF8.GetByteCount(collision + NotesFileSuffix);
+            stem = TruncateUtf8(stem, maxStem);
+            return stem.Length == 0 ? "未命名" : stem;
         }
 
         // Writes <save folder>\<course>\<lecture name>.md (replacing this lecture's earlier file) and returns its path.
         public static async Task<string> Save(LectureRecord lecture)
         {
-            string folder = Path.Combine(SaveFolder, SafeFileName(lecture.CourseName, 255));
+            string folder = Path.Combine(SaveFolder, SafeFileName(lecture.CourseName, FileNameByteLimit));
             Directory.CreateDirectory(folder);
-            string path = Path.Combine(folder, SafeFileName(lecture.Name) + ".md");
+            string path = Path.Combine(folder, LectureFileStem(lecture.Name, string.Empty) + ".md");
             for (int n = 2; File.Exists(path) &&
                             !string.Equals(path, lecture.FilePath, StringComparison.OrdinalIgnoreCase); n++)
-                path = Path.Combine(folder, $"{SafeFileName(lecture.Name)} ({n}).md");
+                path = Path.Combine(folder, $"{LectureFileStem(lecture.Name, $" ({n})")} ({n}).md");
 
             string markdown = await ToMarkdown(lecture);
             await AtomicFile.WriteAllTextAsync(path, markdown, new UTF8Encoding(false));
