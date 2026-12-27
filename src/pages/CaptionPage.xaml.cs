@@ -20,6 +20,7 @@ namespace LiveCaptionsTranslator
         // The sentences of this class. The page is kept alive between visits, and so is its list.
         private readonly TranscriptView transcript = new();
         private bool followTranscript = true;
+        private ScrollViewer? transcriptScroll;
 
         public CaptionPage()
         {
@@ -27,17 +28,17 @@ namespace LiveCaptionsTranslator
             DataContext = Translator.Caption;
 
             SectionColumn.Width = new GridLength(Math.Max(Translator.Setting.MainWindow.SectionPanelWidth, 180));
-            ScrollHelper.UseOwnScrollViewer(this, TranscriptScroll, SectionScroll);
+            ScrollHelper.UseOwnScrollViewer(this, TranscriptList, SectionScroll);
 
             TranscriptList.ItemsSource = transcript.Lines;
             transcript.Updated += () =>
                 TranscriptEmptyHint.Visibility = transcript.Lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            TranscriptScroll.ScrollChanged += TranscriptScroll_ScrollChanged;
             SectionPanel.SizeChanged += (s, e) => PlaceStatus();
 
             Loaded += async (s, e) =>
             {
                 AutoHeight();
+                HookTranscriptScroll();
                 Subscribe(false);
                 Subscribe(true);
                 OnSummaryStatusChanged();
@@ -54,20 +55,29 @@ namespace LiveCaptionsTranslator
         // The list keeps showing its end while sentences are added, until the reader scrolls up; scrolling back
         // down to the end follows again. Whether the end is in view is only looked at when the reader scrolls:
         // right after rows were added the list has grown and its place has not been moved yet.
+        private void HookTranscriptScroll()
+        {
+            if (transcriptScroll != null)
+                return;
+            transcriptScroll = ScrollHelper.FindScrollViewer(TranscriptList);
+            if (transcriptScroll != null)
+                transcriptScroll.ScrollChanged += TranscriptScroll_ScrollChanged;
+        }
+
         private void TranscriptScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
         {
-            if (!ReferenceEquals(e.OriginalSource, TranscriptScroll))
+            if (transcriptScroll == null || !ReferenceEquals(e.OriginalSource, transcriptScroll))
                 return;
             if (e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0)
             {
                 // The list or the page changed its size.
                 if (followTranscript)
-                    TranscriptScroll.ScrollToEnd();
-                else if (TranscriptScroll.ScrollableHeight <= 0)
+                    transcriptScroll.ScrollToEnd();
+                else if (transcriptScroll.ScrollableHeight <= 0)
                     followTranscript = true;    // Nothing to scroll (a new class): its sentences are followed again.
             }
             else if (e.VerticalChange != 0)
-                followTranscript = TranscriptScroll.VerticalOffset >= TranscriptScroll.ScrollableHeight - 20;
+                followTranscript = transcriptScroll.VerticalOffset >= transcriptScroll.ScrollableHeight - 20;
         }
 
         private void BigModeToggle_Changed(object sender, RoutedEventArgs e)

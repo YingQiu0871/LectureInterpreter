@@ -44,7 +44,7 @@ namespace LiveCaptionsTranslator
             CourseScroll.SizeChanged += (s, e) =>
                 CourseList.Tag = Math.Clamp((int)((e.NewSize.Width - 2) / (COURSE_CARD_MIN_WIDTH + 12)), 1, 6);
 
-            ScrollHelper.UseOwnScrollViewer(this, CourseScroll, LectureScroll, DetailScroll);
+            ScrollHelper.UseOwnScrollViewer(this, DetailList, CourseScroll, LectureScroll);
             Loaded += async (s, e) =>
             {
                 (App.Current.MainWindow as MainWindow)?.AutoHeightAdjust(minHeight: MIN_HEIGHT);
@@ -80,7 +80,7 @@ namespace LiveCaptionsTranslator
             view = newView;
             CourseScroll.Visibility = view == View.Courses ? Visibility.Visible : Visibility.Collapsed;
             LectureScroll.Visibility = view == View.Lectures ? Visibility.Visible : Visibility.Collapsed;
-            DetailScroll.Visibility = view == View.Detail ? Visibility.Visible : Visibility.Collapsed;
+            DetailView.Visibility = view == View.Detail ? Visibility.Visible : Visibility.Collapsed;
             AllView.Visibility = view == View.All ? Visibility.Visible : Visibility.Collapsed;
             // What an empty level says stands in the middle of the page, not in its list: taken away with it.
             CourseEmptyHint.Visibility = Visibility.Collapsed;
@@ -158,14 +158,41 @@ namespace LiveCaptionsTranslator
                 // Another class or page was opened while this one was read.
                 if (view != View.Detail || !ReferenceEquals(currentLecture, lecture))
                     return;
-                DetailList.ItemsSource = sections;
+                DetailList.ItemsSource = Flatten(sections);
                 DetailEmptyHint.Visibility = sections.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-                DetailScroll.ScrollToTop();
+                ScrollHelper.FindScrollViewer(DetailList)?.ScrollToTop();
             }
             catch (Exception ex)
             {
                 SnackbarHost.Show("[ERROR] 读取本节课失败。", ex.Message, SnackbarType.Error, timeout: 2, closeButton: true);
             }
+        }
+
+        private static List<HistoryDetailRow> Flatten(List<LectureSectionView> sections)
+        {
+            var rows = new List<HistoryDetailRow>();
+            foreach (var section in sections)
+            {
+                rows.Add(new HistoryDetailRow
+                {
+                    IsHeader = true,
+                    IsLastInSection = section.Lines.Count == 0,
+                    Header = section.Header,
+                    Title = section.Title,
+                    Summary = section.Summary,
+                    IsSummaryVisible = section.IsSummaryVisible,
+                });
+                for (int i = 0; i < section.Lines.Count; i++)
+                {
+                    rows.Add(new HistoryDetailRow
+                    {
+                        IsLine = true,
+                        IsLastInSection = i == section.Lines.Count - 1,
+                        Line = section.Lines[i],
+                    });
+                }
+            }
+            return rows;
         }
 
         private async void CrumbHome_click(object sender, RoutedEventArgs e) => await ShowCourses();

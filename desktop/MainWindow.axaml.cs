@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -29,6 +30,8 @@ namespace LiveCaptionsTranslator
 
         private readonly Dictionary<string, Control> cachedPages = new();
         private readonly DispatcherTimer toastTimer = new();
+        private KeyBinding? endSectionBinding;
+        private KeyBinding? toggleSpeechBinding;
 
         public MainWindow()
         {
@@ -42,16 +45,8 @@ namespace LiveCaptionsTranslator
             BilingualModeButton.IsCheckedChanged += (s, e) => ShowFloatState();
             FloatLock.Changed += OnFloatLockChanged;
 
-            KeyBindings.Add(new KeyBinding
-            {
-                Gesture = new KeyGesture(Key.S, KeyModifiers.Control | KeyModifiers.Alt),
-                Command = new ActionCommand(EndSection),
-            });
-            KeyBindings.Add(new KeyBinding
-            {
-                Gesture = new KeyGesture(Key.M, KeyModifiers.Control | KeyModifiers.Alt),
-                Command = new ActionCommand(() => Speaker.Muted = !Speaker.Muted),
-            });
+            ApplyHotkeys();
+            Translator.Setting.MainWindow.PropertyChanged += OnHotkeySettingChanged;
 
             Speaker.MutedChanged += muted => Dispatcher.UIThread.Post(() => ShowSpeakerState(muted));
             ClassSession.StateChanged += () => Dispatcher.UIThread.Post(ShowSessionState);
@@ -65,6 +60,7 @@ namespace LiveCaptionsTranslator
             Closing += MainWindow_Closing;
             Closed += (s, e) =>
             {
+                Translator.Setting.MainWindow.PropertyChanged -= OnHotkeySettingChanged;
                 SnackbarHost.Shown -= ShowToast;
                 FloatLock.Changed -= OnFloatLockChanged;
                 OverlayWindow?.Close();
@@ -296,6 +292,86 @@ namespace LiveCaptionsTranslator
         {
             Summarizer.RequestEndSection();
             SnackbarHost.Show("正在总结本节……", "", SnackbarType.Info, timeout: 1);
+        }
+
+        private void OnHotkeySettingChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is null or "EndSectionHotkeyEnabled" or "EndSectionHotkey"
+                or "ToggleSpeechHotkeyEnabled" or "ToggleSpeechHotkey")
+                Dispatcher.UIThread.Post(ApplyHotkeys);
+        }
+
+        // Shortcuts work while this window is in front. Each one can be changed or turned off in the settings.
+        public void ApplyHotkeys()
+        {
+            if (endSectionBinding != null)
+            {
+                KeyBindings.Remove(endSectionBinding);
+                endSectionBinding = null;
+            }
+            if (toggleSpeechBinding != null)
+            {
+                KeyBindings.Remove(toggleSpeechBinding);
+                toggleSpeechBinding = null;
+            }
+
+            var state = Translator.Setting.MainWindow;
+            if (state.EndSectionHotkeyEnabled && TryGesture(state.EndSectionHotkey, Hotkeys.EndSectionDefault, out var end))
+            {
+                endSectionBinding = new KeyBinding { Gesture = end, Command = new ActionCommand(EndSection) };
+                KeyBindings.Add(endSectionBinding);
+            }
+            if (state.ToggleSpeechHotkeyEnabled &&
+                TryGesture(state.ToggleSpeechHotkey, Hotkeys.ToggleSpeechDefault, out var speech))
+            {
+                toggleSpeechBinding = new KeyBinding
+                {
+                    Gesture = speech,
+                    Command = new ActionCommand(() => Speaker.Muted = !Speaker.Muted),
+                };
+                KeyBindings.Add(toggleSpeechBinding);
+            }
+        }
+
+        private static bool TryGesture(string? text, string fallback, out KeyGesture gesture)
+        {
+            gesture = null!;
+            if (!Hotkeys.TryParse(text, out var chord) && !Hotkeys.TryParse(fallback, out chord))
+                return false;
+            if (!TryKey(chord.Key, out var key))
+                return false;
+            var modifiers = KeyModifiers.None;
+            if (chord.Control)
+                modifiers |= KeyModifiers.Control;
+            if (chord.Alt)
+                modifiers |= KeyModifiers.Alt;
+            if (chord.Shift)
+                modifiers |= KeyModifiers.Shift;
+            if (chord.Windows)
+                modifiers |= KeyModifiers.Meta;
+            gesture = new KeyGesture(key, modifiers);
+            return true;
+        }
+
+        private static bool TryKey(int virtualKey, out Key key)
+        {
+            if (virtualKey is >= 0x41 and <= 0x5A)
+            {
+                key = Key.A + (virtualKey - 0x41);
+                return true;
+            }
+            if (virtualKey is >= 0x30 and <= 0x39)
+            {
+                key = Key.D0 + (virtualKey - 0x30);
+                return true;
+            }
+            if (Hotkeys.IsFunctionKey(virtualKey))
+            {
+                key = Key.F1 + (virtualKey - 0x70);
+                return true;
+            }
+            key = Key.None;
+            return false;
         }
 
         private void ShowSpeakerState(bool muted)

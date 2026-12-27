@@ -16,10 +16,10 @@
                 <TextBlock x:Name="Steps" Margin="0,4,0,0" FontSize="13" LineHeight="22" TextWrapping="Wrap" />
                 <StackPanel Orientation="Horizontal">
                     <TextBlock VerticalAlignment="Center" FontSize="13" Classes="secondary"
-                               Text="更多说明见原项目文档：" />
+                               Text="更多说明见本项目说明：" />
                     <HyperlinkButton Padding="0" FontSize="13"
-                                     Content="github.com/SakiRinn/LiveCaptions-Translator/wiki"
-                                     NavigateUri="https://github.com/SakiRinn/LiveCaptions-Translator/wiki" />
+                                     Content="github.com/YingQiu0871/LectureInterpreter"
+                                     NavigateUri="https://github.com/YingQiu0871/LectureInterpreter" />
                 </StackPanel>
             </StackPanel>
         </Border>

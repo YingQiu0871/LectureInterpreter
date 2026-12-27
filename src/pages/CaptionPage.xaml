@@ -47,45 +47,73 @@
                 Margin="24,16,24,16"
                 Style="{StaticResource EmptyHint}"
                 Text="开始上课后，每句原文和译文会按顺序列在这里，最新的在最下面。" />
-            <ScrollViewer
-                x:Name="TranscriptScroll"
+            <ListBox
+                x:Name="TranscriptList"
                 Grid.Row="0"
                 Margin="0,4,0,4"
-                VerticalScrollBarVisibility="Auto">
-                <ItemsControl x:Name="TranscriptList">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border
-                                Margin="12,0,12,0"
-                                Padding="4,10,4,12"
-                                Opacity="{Binding Opacity}"
-                                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
-                                BorderThickness="0,0,0,1">
-                                <StackPanel>
-                                    <TextBlock
-                                        Cursor="Hand"
-                                        FontSize="12"
-                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                        MouseLeftButtonDown="TextBlock_MouseLeftButtonDown"
-                                        Text="{Binding SourceText}"
-                                        TextWrapping="Wrap"
-                                        Visibility="{Binding DataContext.OriginalVisibility, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                        ToolTip="单击复制" />
-                                    <TextBlock
-                                        Margin="0,4,0,0"
-                                        Cursor="Hand"
-                                        FontSize="15"
-                                        LineHeight="22"
-                                        MouseLeftButtonDown="TextBlock_MouseLeftButtonDown"
-                                        Text="{Binding TranslatedText}"
-                                        TextWrapping="Wrap"
-                                        ToolTip="单击复制" />
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
+                Padding="0"
+                Background="Transparent"
+                BorderThickness="0"
+                HorizontalContentAlignment="Stretch"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                ScrollViewer.VerticalScrollBarVisibility="Auto"
+                VirtualizingPanel.IsVirtualizing="True"
+                VirtualizingPanel.VirtualizationMode="Recycling"
+                VirtualizingPanel.ScrollUnit="Pixel">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel />
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="Margin" Value="0" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="BorderThickness" Value="0" />
+                        <Setter Property="Focusable" Value="False" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <ContentPresenter />
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Border
+                            Margin="12,0,12,0"
+                            Padding="4,10,4,12"
+                            Opacity="{Binding Opacity}"
+                            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="0,0,0,1">
+                            <StackPanel>
+                                <TextBlock
+                                    Cursor="Hand"
+                                    FontSize="12"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    MouseLeftButtonDown="TextBlock_MouseLeftButtonDown"
+                                    Text="{Binding SourceText}"
+                                    TextWrapping="Wrap"
+                                    Visibility="{Binding DataContext.OriginalVisibility, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    ToolTip="单击复制" />
+                                <TextBlock
+                                    Margin="0,4,0,0"
+                                    Cursor="Hand"
+                                    FontSize="15"
+                                    LineHeight="22"
+                                    MouseLeftButtonDown="TextBlock_MouseLeftButtonDown"
+                                    Text="{Binding TranslatedText}"
+                                    TextWrapping="Wrap"
+                                    ToolTip="单击复制" />
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
 
             <!--  E.g. LiveCaptions' own translation is on, so the "original" is already Chinese.  -->
             <Border

@@ -3,6 +3,7 @@ using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 
@@ -140,6 +141,11 @@ namespace LiveCaptionsTranslator
 
             AsrKeyBox.TextChanged += AsrKeyBox_TextChanged;
             ApiKeyBox.TextChanged += ApiKeyBox_TextChanged;
+            LoadHotkeys();
+            EndSectionHotkeySwitch.IsCheckedChanged += HotkeySwitch_Changed;
+            ToggleSpeechHotkeySwitch.IsCheckedChanged += HotkeySwitch_Changed;
+            EndSectionHotkeyBox.KeyDown += HotkeyBox_KeyDown;
+            ToggleSpeechHotkeyBox.KeyDown += HotkeyBox_KeyDown;
             AsrLanguageBox.ItemsSource = ASR_LANGUAGES;
             AsrLanguageBox.SelectionChanged += (s, e) =>
             {
@@ -257,7 +263,7 @@ namespace LiveCaptionsTranslator
             foreach (Action load in new Action[]
                      {
                          LoadEngine, LoadSettings, LoadApiSetting, LoadTranslateSetting, LoadSource,
-                         ShowOcrLanguages, ShowVoices, ShowDevices, ShowSlidesInfo, ShowSaveFolder
+                         ShowOcrLanguages, ShowVoices, ShowDevices, ShowSlidesInfo, ShowSaveFolder, LoadHotkeys
                      })
             {
                 try
@@ -560,6 +566,95 @@ namespace LiveCaptionsTranslator
             AsrLanguageBox.SelectedItem = ASR_LANGUAGES.FirstOrDefault(c => c.Tag == LectureLanguages.Code(Lecture.AsrLanguage));
             AsrKeyBox.Text = Lecture.AsrApiKey;
             ShowAsrKeyStatus();
+        }
+
+        private void AsrKeyReveal_Click(object? sender, RoutedEventArgs e) => ToggleReveal(AsrKeyBox, AsrKeyReveal);
+
+        private void ApiKeyReveal_Click(object? sender, RoutedEventArgs e) => ToggleReveal(ApiKeyBox, ApiKeyReveal);
+
+        private static void ToggleReveal(TextBox box, Button button)
+        {
+            bool hidden = box.PasswordChar != '\0';
+            box.PasswordChar = hidden ? '\0' : '●';
+            button.Content = hidden ? "隐藏" : "显示";
+        }
+
+        private void LoadHotkeys()
+        {
+            var state = Translator.Setting.MainWindow;
+            EndSectionHotkeySwitch.IsChecked = state.EndSectionHotkeyEnabled;
+            ToggleSpeechHotkeySwitch.IsChecked = state.ToggleSpeechHotkeyEnabled;
+            EndSectionHotkeyBox.Text = state.EndSectionHotkey;
+            ToggleSpeechHotkeyBox.Text = state.ToggleSpeechHotkey;
+            EndSectionHotkeyBox.IsEnabled = state.EndSectionHotkeyEnabled;
+            ToggleSpeechHotkeyBox.IsEnabled = state.ToggleSpeechHotkeyEnabled;
+        }
+
+        private void HotkeySwitch_Changed(object? sender, RoutedEventArgs e)
+        {
+            if (initializing)
+                return;
+            var state = Translator.Setting.MainWindow;
+            state.EndSectionHotkeyEnabled = EndSectionHotkeySwitch.IsChecked == true;
+            state.ToggleSpeechHotkeyEnabled = ToggleSpeechHotkeySwitch.IsChecked == true;
+            EndSectionHotkeyBox.IsEnabled = state.EndSectionHotkeyEnabled;
+            ToggleSpeechHotkeyBox.IsEnabled = state.ToggleSpeechHotkeyEnabled;
+        }
+
+        private void HotkeyBox_KeyDown(object? sender, KeyEventArgs e)
+        {
+            if (sender is not TextBox box)
+                return;
+            e.Handled = true;
+            if (e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift
+                or Key.RightShift or Key.LWin or Key.RWin or Key.Tab or Key.Escape)
+                return;
+
+            int vk = VirtualKey(e.Key);
+            var chord = new HotkeyChord(
+                e.KeyModifiers.HasFlag(KeyModifiers.Control),
+                e.KeyModifiers.HasFlag(KeyModifiers.Alt),
+                e.KeyModifiers.HasFlag(KeyModifiers.Shift),
+                e.KeyModifiers.HasFlag(KeyModifiers.Meta),
+                vk);
+            if (vk == 0 || !Hotkeys.TryParse(chord.Display, out chord))
+                return;
+
+            var state = Translator.Setting.MainWindow;
+            bool endBox = ReferenceEquals(box, EndSectionHotkeyBox);
+            string other = endBox ? state.ToggleSpeechHotkey : state.EndSectionHotkey;
+            bool otherOn = endBox ? state.ToggleSpeechHotkeyEnabled : state.EndSectionHotkeyEnabled;
+            if (otherOn && string.Equals(other, chord.Display, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            if (endBox)
+                state.EndSectionHotkey = chord.Display;
+            else
+                state.ToggleSpeechHotkey = chord.Display;
+            box.Text = chord.Display;
+        }
+
+        private static int VirtualKey(Key key)
+        {
+            if (key is >= Key.A and <= Key.Z)
+                return 0x41 + (key - Key.A);
+            if (key is >= Key.D0 and <= Key.D9)
+                return 0x30 + (key - Key.D0);
+            if (key is >= Key.F1 and <= Key.F24)
+                return 0x70 + (key - Key.F1);
+            return 0;
+        }
+
+        private void ResetEndSectionHotkey_Click(object? sender, RoutedEventArgs e)
+        {
+            Translator.Setting.MainWindow.EndSectionHotkey = Hotkeys.EndSectionDefault;
+            EndSectionHotkeyBox.Text = Hotkeys.EndSectionDefault;
+        }
+
+        private void ResetToggleSpeechHotkey_Click(object? sender, RoutedEventArgs e)
+        {
+            Translator.Setting.MainWindow.ToggleSpeechHotkey = Hotkeys.ToggleSpeechDefault;
+            ToggleSpeechHotkeyBox.Text = Hotkeys.ToggleSpeechDefault;
         }
 
         private void AsrKeyBox_TextChanged(object? sender, TextChangedEventArgs e)
