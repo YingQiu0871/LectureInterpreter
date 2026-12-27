@@ -41,10 +41,12 @@
 		<PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.8" />
 
 		<PackageReference Include="CsvHelper" Version="33.0.1" />
-		<PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.1" />
+		<PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.16" />
+		<!-- Pinned above the version Microsoft.Data.Sqlite asks for: its native SQLite has a known vulnerability. -->
+		<PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
 		<PackageReference Include="PdfPig" Version="0.1.16" />
 		<PackageReference Include="Anthropic" Version="13.6.0" />
-		<PackageReference Include="System.Text.Json" Version="10.0.6" />
+		<PackageReference Include="System.Text.Json" Version="10.0.16" />
 	</ItemGroup>
 
 	<!-- Everything platform-neutral in ../src. The WPF UI, the Windows APIs and the Windows implementations of

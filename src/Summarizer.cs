@@ -43,6 +43,11 @@ namespace LiveCaptionsTranslator
         };
 
         private static long lastHistoryId = -1;
+        // What was not summarized yet of earlier classes when the next one started, as (After, UpTo]: kept for
+        // their `FinishLecture`, which may come only after that start.
+        private static readonly List<(long After, long UpTo)> leftovers = new();
+        // Guards `lastHistoryId` and `leftovers`: a class starts without waiting for `gate`.
+        private static readonly object cursorLock = new();
         // Tick and FinishLecture never run at the same time.
         private static readonly SemaphoreSlim gate = new(1, 1);
         private static volatile bool endSectionRequested = false;
@@ -88,7 +93,11 @@ namespace LiveCaptionsTranslator
         // Called after the translation history is cleared, as history ids restart from 1.
         public static void ResetCursor()
         {
-            lastHistoryId = 0;
+            lock (cursorLock)
+            {
+                lastHistoryId = 0;
+                leftovers.Clear();
+            }
             lastCheckedHistoryId = 0;
         }
 
@@ -96,14 +105,39 @@ namespace LiveCaptionsTranslator
         // topic that failed in it do not count against this one.
         public static void StartAt(long firstHistoryId)
         {
-            lastHistoryId = Math.Max(lastHistoryId, firstHistoryId);
-            lastCheckedHistoryId = lastHistoryId;
+            lock (cursorLock)
+            {
+                if (lastHistoryId >= 0 && firstHistoryId > lastHistoryId)
+                    leftovers.Add((lastHistoryId, firstHistoryId));
+                lastHistoryId = Math.Max(lastHistoryId, firstHistoryId);
+                lastCheckedHistoryId = lastHistoryId;
+            }
             lastBoundaryCheck = DateTime.Now;
             detectionFailures = 0;
         }
 
+        // Where the unsummarized part of the class that ends at `lastIdOfLecture` is among `leftovers`; -1 if no
+        // class has started since. (Under `cursorLock`.)
+        private static int LeftoverOf(long lastIdOfLecture) =>
+            leftovers.FindIndex(range => range.After < lastIdOfLecture && lastIdOfLecture <= range.UpTo);
+
+        // The sentences from `firstId` to `lastId` are summarized.
+        private static void Advance(long firstId, long lastId)
+        {
+            lock (cursorLock)
+            {
+                // Of an earlier class (a new one started while it was summarized).
+                int index = leftovers.FindIndex(range => range.After < lastId && firstId <= range.UpTo);
+                if (index >= 0)
+                    leftovers[index] = (lastId, leftovers[index].UpTo);
+                // Not backwards: the cursor may be that of the new class by now.
+                lastHistoryId = Math.Max(lastHistoryId, lastId);
+            }
+        }
+
         // The class was stopped: summarize what is left of it as its last section, however short.
-        public static async Task FinishLecture(long lastIdOfLecture)
+        // `generation`: of the history when `lastIdOfLecture` was read.
+        public static async Task FinishLecture(long lastIdOfLecture, int generation)
         {
             var lecture = Translator.Setting?.Lecture;
             if (lecture == null)
@@ -111,12 +145,34 @@ namespace LiveCaptionsTranslator
             await gate.WaitAsync();
             try
             {
-                var lines = (await SectionLogger.LoadHistoryRange(lastHistoryId, lastIdOfLecture))
+                // The history was cleared meanwhile: this class is gone.
+                if (generation != SQLiteHistoryLogger.Generation)
+                    return;
+                long after;
+                lock (cursorLock)
+                {
+                    int index = LeftoverOf(lastIdOfLecture);
+                    after = index >= 0 ? leftovers[index].After : lastHistoryId;
+                }
+                var lines = (await SectionLogger.LoadHistoryRange(after, lastIdOfLecture))
                     .Where(line => !string.IsNullOrWhiteSpace(line.SourceText))
                     .ToList();
                 if (lines.Count > 0 && lecture.SummaryEnabled)
-                    await CloseSection(lines, CurrentPage, lecture);
-                lastHistoryId = Math.Max(lastHistoryId, lastIdOfLecture);
+                    await CloseSection(lines, CurrentPage, lecture, generation);
+                if (generation == SQLiteHistoryLogger.Generation)
+                {
+                    lock (cursorLock)
+                    {
+                        // Looked up again: a new class may have started while the summary was written. `After` may
+                        // already be `lastIdOfLecture`, moved there by the summary just written.
+                        int index = leftovers.FindIndex(
+                            range => range.After <= lastIdOfLecture && lastIdOfLecture <= range.UpTo);
+                        if (index >= 0)
+                            leftovers.RemoveAt(index);
+                        else
+                            lastHistoryId = Math.Max(lastHistoryId, lastIdOfLecture);
+                    }
+                }
             }
             finally
             {
@@ -182,6 +238,7 @@ namespace LiveCaptionsTranslator
                 return;
             }
 
+            int generation = SQLiteHistoryLogger.Generation;
             var lines = (await SectionLogger.LoadHistoryRange(lastHistoryId))
                 .Where(line => !string.IsNullOrWhiteSpace(line.SourceText))
                 .ToList();
@@ -192,7 +249,7 @@ namespace LiveCaptionsTranslator
                 if (lines.Count == 0)
                     SnackbarHost.Show("本节还没有新的字幕。", "", SnackbarType.Warning, timeout: 2, closeButton: true);
                 else
-                    await CloseSection(lines, CurrentPage, lecture);
+                    await CloseSection(lines, CurrentPage, lecture, generation);
                 return;
             }
 
@@ -213,7 +270,7 @@ namespace LiveCaptionsTranslator
             if (fixedTime)
             {
                 if (elapsed >= TimeSpan.FromMinutes(lecture.SummaryIntervalMinutes))
-                    await CloseSection(lines, CurrentPage, lecture);
+                    await CloseSection(lines, CurrentPage, lecture, generation);
                 // Retry the detection from time to time.
                 if (detectionFailures >= MAX_DETECTION_FAILURES && DateTime.Now - lastBoundaryCheck > TimeSpan.FromMinutes(5))
                     detectionFailures = MAX_DETECTION_FAILURES - 1;
@@ -223,7 +280,7 @@ namespace LiveCaptionsTranslator
             // Too long without a detected boundary: close it anyway.
             if (elapsed >= TimeSpan.FromMinutes(lecture.MaxSectionMinutes))
             {
-                await CloseSection(lines, CurrentPage, lecture);
+                await CloseSection(lines, CurrentPage, lecture, generation);
                 return;
             }
 
@@ -256,7 +313,7 @@ namespace LiveCaptionsTranslator
                 var finished = lines.Take(last).ToList();
                 // Too little to stand on its own: keep it with the next section.
                 if (finished.Sum(line => line.SourceText.Length) >= MIN_SECTION_CHARS)
-                    await CloseSection(finished, boundary.FinishedPage ?? CurrentPage, lecture);
+                    await CloseSection(finished, boundary.FinishedPage ?? CurrentPage, lecture, generation);
             }
             if (boundary.CurrentPage != null && SlideDeck.GetPage(boundary.CurrentPage) != null)
                 SetCurrentPage(boundary.CurrentPage);
@@ -320,7 +377,8 @@ namespace LiveCaptionsTranslator
             return new Boundary(Read("boundary"), Read("finished_page"), Read("current_page"));
         }
 
-        private static async Task CloseSection(List<HistoryLine> lines, int? page, LectureState lecture)
+        // `generation`: of the history when `lines` were read.
+        private static async Task CloseSection(List<HistoryLine> lines, int? page, LectureState lecture, int generation)
         {
             SetStatus("正在总结本节……");
             string summary;
@@ -333,9 +391,17 @@ namespace LiveCaptionsTranslator
                 summary = $"[Summary failed] {ex.Message}";
             }
 
+            // The history was cleared while the summary was written: its sentences are gone, and their ids will be
+            // used again.
+            if (generation != SQLiteHistoryLogger.Generation)
+            {
+                SetStatus(string.Empty);
+                return;
+            }
+
             var section = await SectionLogger.AddSection(
                 lines[0].Time, lines[^1].Time, lines[0].Id, lines[^1].Id, summary, page);
-            lastHistoryId = lines[^1].Id;
+            Advance(lines[0].Id, lines[^1].Id);
             lastBoundaryCheck = DateTime.Now;
 
             SectionSummarized?.Invoke(section);

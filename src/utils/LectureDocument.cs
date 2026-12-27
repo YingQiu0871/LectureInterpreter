@@ -183,19 +183,27 @@ namespace LiveCaptionsTranslator.utils
             return sb.ToString();
         }
 
-        private static string SafeFileName(string name)
+        private static string SafeFileName(string name, int maxBytes = 200)
         {
             var invalid = Path.GetInvalidFileNameChars();
             var cleaned = new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim().TrimEnd('.');
             if (cleaned.Length > 100)
                 cleaned = cleaned[..100];
+            // Linux and macOS limit a file name in bytes (255 on ext4), and a Chinese character takes three: leave
+            // room for " (2).md" and " 笔记初稿.md". A folder name has no suffix and may use all 255, so
+            // that courses keep the folders they have.
+            if (!OperatingSystem.IsWindows())
+            {
+                while (Encoding.UTF8.GetByteCount(cleaned) > maxBytes)
+                    cleaned = cleaned[..^(char.IsLowSurrogate(cleaned[^1]) ? 2 : 1)];
+            }
             return cleaned.Length == 0 ? "未命名" : cleaned;
         }
 
         // Writes <save folder>\<course>\<lecture name>.md (replacing this lecture's earlier file) and returns its path.
         public static async Task<string> Save(LectureRecord lecture)
         {
-            string folder = Path.Combine(SaveFolder, SafeFileName(lecture.CourseName));
+            string folder = Path.Combine(SaveFolder, SafeFileName(lecture.CourseName, 255));
             Directory.CreateDirectory(folder);
             string path = Path.Combine(folder, SafeFileName(lecture.Name) + ".md");
             for (int n = 2; File.Exists(path) &&

@@ -280,6 +280,33 @@ namespace LiveCaptionsTranslator
                 return $"lecture {emptyId} deleted, lecture {nextId} kept";
             });
 
+            Check("last section of a class after the next one started", () =>
+            {
+                T Wait<T>(Task<T> task) => task.GetAwaiter().GetResult();
+                var config = Summarizer.Config ?? throw new InvalidOperationException("no summary config");
+                // No address: the summary fails at once, without the network, and its section is still written.
+                string url = config.ApiUrl;
+                config.ApiUrl = "";
+                try
+                {
+                    Summarizer.ResetCursor();
+                    long before = Wait(SectionLogger.GetMaxHistoryId());
+                    Summarizer.StartAt(before);
+                    SQLiteHistoryLogger.LogTranslation("fifth", "第五", "zh-CN", "SelfTest").GetAwaiter().GetResult();
+                    long last = Wait(SectionLogger.GetMaxHistoryId());
+                    Summarizer.StartAt(last);
+                    Summarizer.FinishLecture(last, SQLiteHistoryLogger.Generation).GetAwaiter().GetResult();
+                    var sections = Wait(SectionLogger.LoadSectionsInRange(before, last));
+                    if (sections.Count != 1)
+                        throw new InvalidOperationException($"{sections.Count} section(s) for the earlier class");
+                    return "summarized";
+                }
+                finally
+                {
+                    config.ApiUrl = url;
+                }
+            });
+
             Check("lecture file", () =>
             {
                 T Wait<T>(Task<T> task) => task.GetAwaiter().GetResult();

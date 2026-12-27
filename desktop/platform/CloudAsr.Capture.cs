@@ -167,6 +167,8 @@ namespace LiveCaptionsTranslator.utils
         // Reads the PCM until the helper ends. If that happens while capturing, starts it again or tells why.
         private static void ReadLoop(Process process, StringBuilder errors, int run)
         {
+            // Nobody else touches the process once this returns: it is no longer `helper` then.
+            using var owned = process;
             var stream = process.StandardOutput.BaseStream;
             var buffer = new byte[PCM_RATE * 2 / 10];
             int carry = 0;

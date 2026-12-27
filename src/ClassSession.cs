@@ -158,6 +158,8 @@ namespace LiveCaptionsTranslator
         {
             if (lectureId < 0)
                 return null;
+            // Read first: "delete all history" is possible while this waits, and `last` would then be stale.
+            int historyGeneration = SQLiteHistoryLogger.Generation;
             // Translations still on their way are logged a moment after stopping: they belong to this class.
             await Translator.WaitUntilIdle(LAST_SENTENCES_TIMEOUT);
             long last = await SectionLogger.GetMaxHistoryId();
@@ -167,7 +169,7 @@ namespace LiveCaptionsTranslator
             await LectureStore.FinishLecture(lectureId, DateTime.Now, last);
             try
             {
-                await Summarizer.FinishLecture(last);
+                await Summarizer.FinishLecture(last, historyGeneration);
             }
             catch (Exception)
             {

@@ -748,6 +748,12 @@ namespace LiveCaptionsTranslator.utils
                     message = "API Key 无效或没有开通实时语音识别（HTTP 401/403）。";
                 throw new InvalidOperationException(message);
             }
+            catch (Exception)
+            {
+                // Cancelled or timed out, or an address that is not a WebSocket one.
+                ws.Dispose();
+                throw;
+            }
             return ws;
         }
 
