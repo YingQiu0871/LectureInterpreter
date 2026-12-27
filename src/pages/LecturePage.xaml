@@ -126,7 +126,7 @@
 
                         <StackPanel x:Name="AliyunPanel" Visibility="Collapsed">
                             <TextBlock Style="{StaticResource Label}" Text="阿里云百炼 API Key" />
-                            <PasswordBox x:Name="AsrKeyBox" PasswordChanged="AsrKeyBox_PasswordChanged" />
+                            <local:SecretBox x:Name="AsrKeyBox" TextChanged="AsrKeyBox_TextChanged" />
                             <TextBlock x:Name="AsrKeyStatus" Style="{StaticResource Hint}" />
                             <TextBlock Style="{StaticResource Hint}" Text="在阿里云百炼控制台（bailian.console.aliyun.com）开通后创建 API Key。如果 ① 里用的是通义千问，可以填同一个 Key。" />
 
@@ -234,7 +234,7 @@
                             Text="{Binding ApiUrl, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
 
                         <TextBlock Style="{StaticResource Label}" Text="API Key" />
-                        <PasswordBox x:Name="ApiKeyBox" PasswordChanged="ApiKeyBox_PasswordChanged" />
+                        <local:SecretBox x:Name="ApiKeyBox" TextChanged="ApiKeyBox_TextChanged" />
                         <TextBlock x:Name="ApiKeyStatus" Style="{StaticResource Hint}" />
 
                         <TextBlock Style="{StaticResource Label}" Text="模型（可从列表选，也可以直接输入）" />
@@ -719,6 +719,61 @@
                     <Slider x:Name="UiScaleSlider" Minimum="0.8" Maximum="1.5" TickFrequency="0.05"
                             IsSnapToTickEnabled="True" ValueChanged="UiScaleSlider_ValueChanged" />
                     <TextBlock Style="{StaticResource Hint}" Text="按住 Ctrl 并滚动鼠标滚轮，也可以调整界面字号。" />
+
+                    <TextBlock Style="{StaticResource Label}" Text="全局快捷键" />
+                    <DockPanel Style="{StaticResource SwitchRow}">
+                        <ui:ToggleSwitch
+                            x:Name="EndSectionHotkeySwitch"
+                            AutomationProperties.Name="启用结束本节快捷键"
+                            DockPanel.Dock="Right"
+                            Checked="HotkeySwitch_Changed"
+                            Unchecked="HotkeySwitch_Changed" />
+                        <TextBlock Style="{StaticResource SwitchName}" Text="结束本节" />
+                    </DockPanel>
+                    <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ui:TextBox
+                            x:Name="EndSectionHotkeyBox"
+                            IsReadOnly="True"
+                            PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                            ToolTip="点这里，再按下新的组合键" />
+                        <ui:Button
+                            Grid.Column="1"
+                            Margin="8,0,0,0"
+                            Click="ResetEndSectionHotkey_click"
+                            Content="恢复默认" />
+                    </Grid>
+                    <DockPanel Style="{StaticResource SwitchRow}">
+                        <ui:ToggleSwitch
+                            x:Name="ToggleSpeechHotkeySwitch"
+                            AutomationProperties.Name="启用开关播报快捷键"
+                            DockPanel.Dock="Right"
+                            Checked="HotkeySwitch_Changed"
+                            Unchecked="HotkeySwitch_Changed" />
+                        <TextBlock Style="{StaticResource SwitchName}" Text="开关耳机播报" />
+                    </DockPanel>
+                    <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ui:TextBox
+                            x:Name="ToggleSpeechHotkeyBox"
+                            IsReadOnly="True"
+                            PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                            ToolTip="点这里，再按下新的组合键" />
+                        <ui:Button
+                            Grid.Column="1"
+                            Margin="8,0,0,0"
+                            Click="ResetToggleSpeechHotkey_click"
+                            Content="恢复默认" />
+                    </Grid>
+                    <TextBlock
+                        Style="{StaticResource Hint}"
+                        Text="默认仍是 Ctrl+Alt+S（结束本节）和 Ctrl+Alt+M（开关播报）。点快捷键框后按下新的组合键即可改掉；关掉后仍可用标题栏按钮。德语、波兰语等键盘上 Ctrl+Alt 与 AltGr 相同，打不出对应字母时可以改键或关掉。" />
                 </StackPanel>
             </Border>
         </Grid>

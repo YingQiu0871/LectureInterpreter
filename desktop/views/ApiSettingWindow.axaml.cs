@@ -313,7 +313,24 @@ namespace LiveCaptionsTranslator
                                 SetProperty(api, field.Property, box.Text ?? string.Empty);
                         };
                         refreshers[api].Add(() => box.Text = GetProperty(api, field.Property) as string ?? string.Empty);
-                        editor = box;
+                        if (IsSecret(field.Property))
+                        {
+                            box.PasswordChar = '●';
+                            var reveal = new Button { Content = "显示", Margin = new Thickness(8, 0, 0, 0) };
+                            reveal.Click += (s, e) =>
+                            {
+                                bool hidden = box.PasswordChar != '\0';
+                                box.PasswordChar = hidden ? '\0' : '●';
+                                reveal.Content = hidden ? "隐藏" : "显示";
+                            };
+                            editor = new StackPanel
+                            {
+                                Orientation = Orientation.Horizontal,
+                                Children = { box, reveal },
+                            };
+                        }
+                        else
+                            editor = box;
                         break;
                     }
             }
@@ -324,6 +341,9 @@ namespace LiveCaptionsTranslator
                 Children = { label, editor },
             };
         }
+
+        private static bool IsSecret(string property) =>
+            property is "ApiKey" or "AppKey" or "AppSecret";
 
         private async Task LoadModels(string api, EditableCombo box, Button button, TextBlock result)
         {

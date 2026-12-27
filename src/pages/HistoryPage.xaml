@@ -344,120 +344,191 @@
             </ItemsControl>
         </ScrollViewer>
 
-        <!--  Level 3: one recording: every section a card, with its summary and then its sentences  -->
-        <ScrollViewer
-            x:Name="DetailScroll"
+        <!--  Level 3: one recording: every section a card, with its summary and then its sentences.
+             Only the rows on screen are drawn, so a class of thousands of sentences still opens.  -->
+        <Grid
+            x:Name="DetailView"
             Grid.Row="1"
             Margin="0,12,-14,0"
-            VerticalScrollBarVisibility="Auto"
             Visibility="Collapsed">
-            <StackPanel Margin="0,0,14,0">
-                <TextBlock
-                    x:Name="DetailInfo"
-                    Margin="0,0,0,8"
-                    FontSize="12"
-                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                    TextWrapping="Wrap" />
-                <ItemsControl x:Name="DetailList">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border
-                                Margin="0,0,0,12"
-                                Padding="0"
-                                Style="{StaticResource PageCard}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <TextBlock
+                x:Name="DetailInfo"
+                Grid.Row="0"
+                Margin="0,0,14,8"
+                FontSize="12"
+                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap" />
+            <ListBox
+                x:Name="DetailList"
+                Grid.Row="1"
+                Margin="0,0,14,0"
+                Padding="0"
+                Background="Transparent"
+                BorderThickness="0"
+                HorizontalContentAlignment="Stretch"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                ScrollViewer.VerticalScrollBarVisibility="Auto"
+                VirtualizingPanel.IsVirtualizing="True"
+                VirtualizingPanel.VirtualizationMode="Recycling"
+                VirtualizingPanel.ScrollUnit="Pixel">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel />
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="Margin" Value="0" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="BorderThickness" Value="0" />
+                        <Setter Property="Focusable" Value="False" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <ContentPresenter />
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Grid>
+                            <Border Padding="0">
+                                <Border.Style>
+                                    <Style BasedOn="{StaticResource PageCard}" TargetType="Border">
+                                        <Setter Property="Margin" Value="0" />
+                                        <Setter Property="Padding" Value="16,12,16,12" />
+                                        <Setter Property="CornerRadius" Value="12,12,0,0" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsHeader}" Value="False">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsLastInSection}" Value="True">
+                                                <Setter Property="CornerRadius" Value="12" />
+                                                <Setter Property="Margin" Value="0,0,0,12" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
                                 <StackPanel>
-                                    <StackPanel Margin="16,12,16,12">
-                                        <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
-                                            <Ellipse
-                                                Width="7"
-                                                Height="7"
-                                                Margin="0,0,8,0"
-                                                VerticalAlignment="Center"
-                                                Fill="{DynamicResource AccentFillColorDefaultBrush}" />
-                                            <TextBlock
-                                                VerticalAlignment="Center"
-                                                FontSize="12"
-                                                FontWeight="SemiBold"
-                                                Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
-                                                Text="{Binding Header}" />
-                                        </StackPanel>
-                                        <!--  (The sentences before the first section have no title: no empty line then.)  -->
+                                    <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                                        <Ellipse
+                                            Width="7"
+                                            Height="7"
+                                            Margin="0,0,8,0"
+                                            VerticalAlignment="Center"
+                                            Fill="{DynamicResource AccentFillColorDefaultBrush}" />
                                         <TextBlock
-                                            Margin="0,4,0,0"
-                                            FontSize="15"
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
                                             FontWeight="SemiBold"
-                                            Text="{Binding Title}"
-                                            TextWrapping="Wrap">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Title}" Value="">
-                                                            <Setter Property="Visibility" Value="Collapsed" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Title}" Value="{x:Null}">
-                                                            <Setter Property="Visibility" Value="Collapsed" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                        <!--  The summary, on a tint of the accent color.  -->
-                                        <Grid Margin="0,8,0,0" Visibility="{Binding SummaryVisibility}">
-                                            <Border
-                                                Background="{DynamicResource AccentFillColorDefaultBrush}"
-                                                CornerRadius="8"
-                                                Opacity="0.08" />
-                                            <TextBlock
-                                                Margin="12,8,12,10"
-                                                LineHeight="22"
-                                                Text="{Binding Summary}"
-                                                TextWrapping="Wrap" />
-                                        </Grid>
+                                            Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                            Text="{Binding Header}" />
                                     </StackPanel>
-                                    <ItemsControl ItemsSource="{Binding Lines}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <!--  A sentence: when, then what was said and its translation.  -->
-                                                <Border
-                                                    Padding="16,10,16,12"
-                                                    BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
-                                                    BorderThickness="0,1,0,0">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="72" />
-                                                            <ColumnDefinition Width="*" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <TextBlock
-                                                            Grid.Column="0"
-                                                            Margin="0,1,0,0"
-                                                            FontFamily="Consolas"
-                                                            FontSize="12"
-                                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                                            Text="{Binding Time, StringFormat=HH:mm:ss, Mode=OneWay}" />
-                                                        <StackPanel Grid.Column="1">
-                                                            <TextBlock
-                                                                FontSize="12"
-                                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                                                Text="{Binding SourceText, Mode=OneWay}"
-                                                                TextWrapping="Wrap" />
-                                                            <TextBlock
-                                                                Margin="0,3,0,0"
-                                                                FontSize="15"
-                                                                Text="{Binding TranslatedText}"
-                                                                TextWrapping="Wrap" />
-                                                        </StackPanel>
-                                                    </Grid>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                    <TextBlock
+                                        Margin="0,4,0,0"
+                                        FontSize="15"
+                                        FontWeight="SemiBold"
+                                        Text="{Binding Title}"
+                                        TextWrapping="Wrap">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Title}" Value="">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Title}" Value="{x:Null}">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.Style>
+                                            <Style TargetType="Grid">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSummaryVisible}" Value="False">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Grid.Style>
+                                        <Border
+                                            Background="{DynamicResource AccentFillColorDefaultBrush}"
+                                            CornerRadius="8"
+                                            Opacity="0.08" />
+                                        <TextBlock
+                                            Margin="12,8,12,10"
+                                            LineHeight="22"
+                                            Text="{Binding Summary}"
+                                            TextWrapping="Wrap" />
+                                    </Grid>
                                 </StackPanel>
                             </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
-        </ScrollViewer>
+                            <Border
+                                Padding="16,10,16,12"
+                                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1,0,1,0">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsLine}" Value="False">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsLastInSection}" Value="True">
+                                                <Setter Property="BorderThickness" Value="1,0,1,1" />
+                                                <Setter Property="CornerRadius" Value="0,0,12,12" />
+                                                <Setter Property="Margin" Value="0,0,0,12" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        Grid.Column="0"
+                                        Margin="0,1,0,0"
+                                        FontFamily="Consolas"
+                                        FontSize="12"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                        Text="{Binding Line.Time, StringFormat=HH:mm:ss, Mode=OneWay}" />
+                                    <StackPanel Grid.Column="1">
+                                        <Border
+                                            Height="1"
+                                            Margin="-16,-10,-16,10"
+                                            Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                                        <TextBlock
+                                            FontSize="12"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                            Text="{Binding Line.SourceText, Mode=OneWay}"
+                                            TextWrapping="Wrap" />
+                                        <TextBlock
+                                            Margin="0,3,0,0"
+                                            FontSize="15"
+                                            Text="{Binding Line.TranslatedText}"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
 
         <!--  All sentences  -->
         <Grid

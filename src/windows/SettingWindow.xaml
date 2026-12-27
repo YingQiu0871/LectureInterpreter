@@ -661,11 +661,9 @@
                                                 Margin="15,10,0,0"
                                                 Orientation="Vertical">
                                                 <ui:TextBlock Margin="2.5,0,0,5" Text="API Key" />
-                                                <ui:TextBox
-                                                    Width="200"
+                                                <local:SecretBox
+                                                    Width="280"
                                                     Height="30"
-                                                    Padding="10,4,10,7"
-                                                    FontSize="13.3"
                                                     Text="{Binding [OpenAI].ApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             </StackPanel>
                                             <StackPanel
@@ -814,11 +812,9 @@
                                                 Margin="15,0,0,0"
                                                 Orientation="Vertical">
                                                 <ui:TextBlock Margin="2.5,0,0,5" Text="API Key" />
-                                                <ui:TextBox
-                                                    Width="200"
+                                                <local:SecretBox
+                                                    Width="280"
                                                     Height="30"
-                                                    Padding="10,4,10,7"
-                                                    FontSize="13.3"
                                                     Text="{Binding [OpenRouter].ApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             </StackPanel>
                                         </Grid>
@@ -904,11 +900,9 @@
                                                 Margin="15,10,0,0"
                                                 Orientation="Vertical">
                                                 <ui:TextBlock Margin="2.5,0,0,5" Text="API Key" />
-                                                <ui:TextBox
-                                                    Width="200"
+                                                <local:SecretBox
+                                                    Width="280"
                                                     Height="30"
-                                                    Padding="10,4,10,7"
-                                                    FontSize="13.3"
                                                     Text="{Binding [DeepL].ApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             </StackPanel>
                                         </Grid>
@@ -997,11 +991,9 @@
                                                 Margin="15,10,0,0"
                                                 Orientation="Vertical">
                                                 <ui:TextBlock Margin="2.5,0,0,5" Text="APP Key" />
-                                                <ui:TextBox
-                                                    Width="200"
+                                                <local:SecretBox
+                                                    Width="280"
                                                     Height="30"
-                                                    Padding="10,4,10,7"
-                                                    FontSize="13.3"
                                                     Text="{Binding [Youdao].AppKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             </StackPanel>
                                             <StackPanel
@@ -1010,11 +1002,9 @@
                                                 Margin="15,10,0,0"
                                                 Orientation="Vertical">
                                                 <ui:TextBlock Margin="2.5,0,0,5" Text="APP Secret" />
-                                                <ui:TextBox
-                                                    Width="200"
+                                                <local:SecretBox
+                                                    Width="280"
                                                     Height="30"
-                                                    Padding="10,4,10,7"
-                                                    FontSize="13.3"
                                                     Text="{Binding [Youdao].AppSecret, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             </StackPanel>
                                         </Grid>
@@ -1129,11 +1119,9 @@
                                                 Margin="15,10,0,0"
                                                 Orientation="Vertical">
                                                 <ui:TextBlock Margin="2.5,0,0,5" Text="API Key" />
-                                                <ui:TextBox
-                                                    Width="200"
+                                                <local:SecretBox
+                                                    Width="280"
                                                     Height="30"
-                                                    Padding="10,4,10,7"
-                                                    FontSize="13.3"
                                                     Text="{Binding [MTranServer].ApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             </StackPanel>
                                         </Grid>
@@ -1235,11 +1223,9 @@
                                                 Margin="15,10,0,0"
                                                 Orientation="Vertical">
                                                 <ui:TextBlock Margin="2.5,0,0,5" Text="APP Secret" />
-                                                <ui:TextBox
-                                                    Width="200"
+                                                <local:SecretBox
+                                                    Width="280"
                                                     Height="30"
-                                                    Padding="10,4,10,7"
-                                                    FontSize="13.3"
                                                     Text="{Binding [Baidu].AppSecret, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             </StackPanel>
                                         </Grid>
@@ -1328,11 +1314,9 @@
                                                 Margin="15,10,0,0"
                                                 Orientation="Vertical">
                                                 <ui:TextBlock Margin="2.5,0,0,5" Text="API Key" />
-                                                <ui:TextBox
-                                                    Width="200"
+                                                <local:SecretBox
+                                                    Width="280"
                                                     Height="30"
-                                                    Padding="10,4,10,7"
-                                                    FontSize="13.3"
                                                     Text="{Binding [LibreTranslate].ApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                             </StackPanel>
                                         </Grid>

@@ -66,9 +66,9 @@
                 <Run Text="按钮，把实时辅助字幕窗口藏起来。&#x0A;" />
                 <Run Text="&#x0A;程序已经自动跳到设置页，并打开了实时辅助字幕。" />
                 <Run Text="设置完成后，切回“字幕”页就能看到实时翻译了。所有设置都在“设置”页。&#x0A;" />
-                <Run Text="&#x0A;更多说明见原项目文档：" />
-                <Hyperlink NavigateUri="https://github.com/SakiRinn/LiveCaptions-Translator/wiki" RequestNavigate="Hyperlink_RequestNavigate">
-                    https://github.com/SakiRinn/LiveCaptions-Translator/wiki
+                <Run Text="&#x0A;更多说明见本项目说明：" />
+                <Hyperlink NavigateUri="https://github.com/YingQiu0871/LectureInterpreter" RequestNavigate="Hyperlink_RequestNavigate">
+                    https://github.com/YingQiu0871/LectureInterpreter
                 </Hyperlink>
                 <Run FontWeight="Bold" Text="&#x0A;&#x0A;提示：" />
                 <Run Text="如果要修改" />

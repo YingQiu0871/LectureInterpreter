@@ -286,8 +286,8 @@ namespace LiveCaptionsTranslator
             Press(All<Border>(history).FirstOrDefault(card => card.DataContext is LectureRecord { Name: LECTURE }));
             await Settle(600);
             Note("4-history-class", history);
-            if (Named<ScrollViewer>(history, "DetailScroll")?.Content is FrameworkElement transcript)
-                Picture("4-history-class-whole" + suffix, transcript);
+            if (Named<ListBox>(history, "DetailList") is ListBox detail)
+                Picture("4-history-class-whole" + suffix, detail);
             Click(Named<ButtonBase>(history, "CrumbHome"));
             await Settle(600);
             Click(Named<ButtonBase>(history, "AllSentences"));
