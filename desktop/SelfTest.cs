@@ -514,6 +514,31 @@ namespace LiveCaptionsTranslator
                 return $"current build {(UpdateChecker.CurrentBuild?.ToString() ?? "none (development build)")}";
             });
 
+            Check("lost context markers", () =>
+            {
+                if (Translator.MarkedTranslation("前文 🔤 今天上课。 🔤") != "今天上课。")
+                    throw new InvalidOperationException("the sentence between the markers was not read");
+                if (Translator.MarkedTranslation("今天上课。") != null)
+                    throw new InvalidOperationException("a translation without markers was kept");
+                if (Translator.MarkedTranslation(string.Empty) != null)
+                    throw new InvalidOperationException("an empty translation was kept");
+                return "markers kept, missing markers dropped";
+            });
+
+            Check("paragraph stays in its section", () =>
+            {
+                long limit = Refiner.SectionLimit(3, new long[] { 2, 8, 12 }, -1, null);
+                if (limit != 8)
+                    throw new InvalidOperationException($"section end {limit}");
+                if (Refiner.SectionLimit(8, new long[] { 8, 12 }, 10, null) != 10)
+                    throw new InvalidOperationException("a section being closed was not the limit");
+                if (Refiner.SectionLimit(8, Array.Empty<long>(), -1, 9) != 9)
+                    throw new InvalidOperationException("ending a section did not cap the paragraph");
+                if (Refiner.SectionLimit(8, new long[] { 8 }, -1, null) != long.MaxValue)
+                    throw new InvalidOperationException("a finished section still capped the next one");
+                return "paragraphs stop at the section end";
+            });
+
             Check("markdown folder", () => LectureDocument.DefaultSaveFolder);
 
             foreach (string tool in new[] { "parec", "pactl", "say", "spd-say", "espeak-ng", "pdftoppm", "tesseract" })
