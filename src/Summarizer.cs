@@ -51,6 +51,11 @@ namespace LiveCaptionsTranslator
         // Tick and FinishLecture never run at the same time.
         private static readonly SemaphoreSlim gate = new(1, 1);
         private static volatile bool endSectionRequested = false;
+        // Last history id of a section that is being closed, or -1. Refinement must not cross it.
+        private static long closingThrough = -1;
+
+        internal static bool EndSectionRequested => endSectionRequested;
+        internal static long ClosingThrough => Interlocked.Read(ref closingThrough);
 
         private static DateTime lastBoundaryCheck = DateTime.MinValue;
         private static long lastCheckedHistoryId = 0;
@@ -380,37 +385,45 @@ namespace LiveCaptionsTranslator
         // `generation`: of the history when `lines` were read.
         private static async Task CloseSection(List<HistoryLine> lines, int? page, LectureState lecture, int generation)
         {
-            SetStatus("正在总结本节……");
-            string summary;
+            Interlocked.Exchange(ref closingThrough, lines[^1].Id);
             try
             {
-                summary = await Summarize(lines, page, lecture);
-            }
-            catch (Exception ex)
-            {
-                summary = $"[Summary failed] {ex.Message}";
-            }
+                SetStatus("正在总结本节……");
+                string summary;
+                try
+                {
+                    summary = await Summarize(lines, page, lecture);
+                }
+                catch (Exception ex)
+                {
+                    summary = $"[Summary failed] {ex.Message}";
+                }
 
-            // The history was cleared while the summary was written: its sentences are gone, and their ids will be
-            // used again.
-            if (generation != SQLiteHistoryLogger.Generation)
-            {
+                // The history was cleared while the summary was written: its sentences are gone, and their ids will be
+                // used again.
+                if (generation != SQLiteHistoryLogger.Generation)
+                {
+                    SetStatus(string.Empty);
+                    return;
+                }
+
+                var section = await SectionLogger.AddSection(
+                    lines[0].Time, lines[^1].Time, lines[0].Id, lines[^1].Id, summary, page);
+                Advance(lines[0].Id, lines[^1].Id);
+                lastBoundaryCheck = DateTime.Now;
+
+                SectionSummarized?.Invoke(section);
                 SetStatus(string.Empty);
-                return;
+                if (!summary.StartsWith("[Summary failed]"))
+                    Speaker.EnqueueSummary(summary);
+                else
+                    SnackbarHost.Show("[ERROR] 小节总结失败。", summary, SnackbarType.Error,
+                        timeout: 3, closeButton: true);
             }
-
-            var section = await SectionLogger.AddSection(
-                lines[0].Time, lines[^1].Time, lines[0].Id, lines[^1].Id, summary, page);
-            Advance(lines[0].Id, lines[^1].Id);
-            lastBoundaryCheck = DateTime.Now;
-
-            SectionSummarized?.Invoke(section);
-            SetStatus(string.Empty);
-            if (!summary.StartsWith("[Summary failed]"))
-                Speaker.EnqueueSummary(summary);
-            else
-                SnackbarHost.Show("[ERROR] 小节总结失败。", summary, SnackbarType.Error,
-                    timeout: 3, closeButton: true);
+            finally
+            {
+                Interlocked.CompareExchange(ref closingThrough, -1, lines[^1].Id);
+            }
         }
 
         private static async Task<string> Summarize(List<HistoryLine> lines, int? page, LectureState lecture)

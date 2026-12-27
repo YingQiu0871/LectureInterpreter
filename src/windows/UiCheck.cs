@@ -121,6 +121,10 @@ namespace LiveCaptionsTranslator
                 window.Height = 560;
                 await Empty(window);
                 var lines = await Seed();
+                // The caption page shows sections only after a class has started in this run.
+                if (lines.Count > 0)
+                    typeof(ClassSession).GetProperty(nameof(ClassSession.FirstHistoryId))!
+                        .SetValue(null, lines[0].Id - 1);
 
                 await Pages(window, lines, "", describe: true);
                 await Windows(window);

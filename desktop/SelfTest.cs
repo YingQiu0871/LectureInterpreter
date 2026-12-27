@@ -327,6 +327,9 @@ namespace LiveCaptionsTranslator
                 if (!text.Contains("> 可以用。") || !text.Contains("It failed.") || !text.Contains("Paused.") ||
                     text.Contains("翻译失败") || text.Contains("N/A") || text.Contains("ms]"))
                     throw new InvalidOperationException("the file holds something that is not a translation");
+                string nl = Environment.NewLine;
+                if (text.Contains("It failed." + nl + nl) || text.Contains("Paused." + nl + nl))
+                    throw new InvalidOperationException("a sentence without a translation left an empty line");
 
                 // Renamed and moved to another course: the file under the old name goes, and the notes come along.
                 string draft = LectureNotes.DraftPath(lecture);
@@ -339,6 +342,83 @@ namespace LiveCaptionsTranslator
                     Path.GetFileName(Path.GetDirectoryName(renamed)) != "另一门课")
                     throw new InvalidOperationException("the file or its notes did not follow the new name");
                 return Path.GetFileName(renamed);
+            });
+
+            Check("open and rename keep an existing markdown file", () =>
+            {
+                T Wait<T>(Task<T> task) => task.GetAwaiter().GetResult();
+                var setting = Translator.Setting ?? throw new InvalidOperationException("no settings");
+                setting.Lecture.SaveFolder = Path.Combine(directory, "save");
+                long before = Wait(SectionLogger.GetMaxHistoryId());
+                long id = Wait(LectureStore.StartLecture("自测课程", "手改", DateTime.Now, before));
+                SQLiteHistoryLogger.LogTranslation("Keep edits.", "保留修改。", "zh-CN", "SelfTest")
+                    .GetAwaiter().GetResult();
+                LectureStore.FinishLecture(id, DateTime.Now, Wait(SectionLogger.GetMaxHistoryId())).GetAwaiter().GetResult();
+                var lecture = Wait(LectureStore.GetLecture(id)) ?? throw new InvalidOperationException("lecture not found");
+                string path = Wait(LectureDocument.Save(lecture));
+                File.WriteAllText(path, "hand edited");
+                if (Wait(LectureDocument.EnsureSaved(lecture)) != path || File.ReadAllText(path) != "hand edited")
+                    throw new InvalidOperationException("opening rewrote an existing markdown file");
+
+                LectureStore.RenameLecture(id, "手改后", "自测课程").GetAwaiter().GetResult();
+                lecture = Wait(LectureStore.GetLecture(id)) ?? throw new InvalidOperationException("lecture not found");
+                string moved = Wait(LectureDocument.RelocateExisting(lecture));
+                if (File.Exists(path) || !File.Exists(moved) || File.ReadAllText(moved) != "hand edited")
+                    throw new InvalidOperationException("renaming rewrote an existing markdown file");
+
+                File.Delete(moved);
+                lecture = Wait(LectureStore.GetLecture(id)) ?? throw new InvalidOperationException("lecture not found");
+                string generated = Wait(LectureDocument.EnsureSaved(lecture));
+                if (!File.Exists(generated) || !File.ReadAllText(generated).Contains("保留修改。"))
+                    throw new InvalidOperationException("a missing markdown file was not generated from the library");
+                return Path.GetFileName(moved);
+            });
+
+            Check("empty course folder after the last lecture moved", () =>
+            {
+                T Wait<T>(Task<T> task) => task.GetAwaiter().GetResult();
+                Wait(LectureStore.AddCourse("只剩一节"));
+                long id = Wait(LectureStore.StartLecture("只剩一节", "搬走", DateTime.Now,
+                    Wait(SectionLogger.GetMaxHistoryId())));
+                LectureStore.RenameLecture(id, "搬走", "搬走后的课").GetAwaiter().GetResult();
+                var courses = Wait(LectureStore.LoadCourses());
+                if (courses.Any(course => course.Name == "只剩一节") ||
+                    courses.All(course => course.Name != "搬走后的课"))
+                    throw new InvalidOperationException("the empty course folder was left behind");
+                return "moved";
+            });
+
+            Check("chinese fallback sentences", () =>
+            {
+                if (LectureDocument.JoinSentences(new[] { "第一句。", "第二句。" }) != "第一句。第二句。")
+                    throw new InvalidOperationException("Chinese sentences were joined with spaces");
+                if (LectureDocument.JoinSentences(new[] { "Hello.", "World." }) != "Hello. World.")
+                    throw new InvalidOperationException("English sentences lost their spaces");
+                if (LectureDocument.JoinSentences(new[] { "Hi 中文.", "This is", "an example." }) !=
+                    "Hi 中文. This is an example.")
+                    throw new InvalidOperationException("a mixed batch glued English fragments");
+                return "joined";
+            });
+
+            Check("saved files stay inside the save folder", () =>
+            {
+                if (OperatingSystem.IsWindows())
+                    return "windows paths ignore case";
+                var setting = Translator.Setting ?? throw new InvalidOperationException("no settings");
+                string upper = Path.Combine(directory, "Lectures");
+                string lower = Path.Combine(directory, "lectures");
+                Directory.CreateDirectory(upper);
+                Directory.CreateDirectory(lower);
+                if (!Directory.Exists(upper) || !Directory.Exists(lower) ||
+                    string.Equals(upper, lower, StringComparison.Ordinal))
+                    return "this filesystem does not keep the two names apart";
+                string file = Path.Combine(upper, "keep.md");
+                File.WriteAllText(file, "keep");
+                setting.Lecture.SaveFolder = lower;
+                int left = LectureDocument.DeleteSavedFiles(new LectureRecord { FilePath = file });
+                if (left == 0 || !File.Exists(file))
+                    throw new InvalidOperationException("a file outside the current save folder was deleted");
+                return "kept";
             });
 
             Check("long chinese lecture file", () =>
@@ -527,6 +607,31 @@ namespace LiveCaptionsTranslator
                     !state.ToggleSpeechHotkeyEnabled || state.ToggleSpeechHotkey != Hotkeys.ToggleSpeechDefault)
                     throw new InvalidOperationException("the default shortcuts changed");
                 return state.EndSectionHotkey + " / " + state.ToggleSpeechHotkey;
+            });
+
+            Check("lost context markers", () =>
+            {
+                if (Translator.MarkedTranslation("前文 🔤 今天上课。 🔤") != "今天上课。")
+                    throw new InvalidOperationException("the sentence between the markers was not read");
+                if (Translator.MarkedTranslation("今天上课。") != null)
+                    throw new InvalidOperationException("a translation without markers was kept");
+                if (Translator.MarkedTranslation(string.Empty) != null)
+                    throw new InvalidOperationException("an empty translation was kept");
+                return "markers kept, missing markers dropped";
+            });
+
+            Check("paragraph stays in its section", () =>
+            {
+                long limit = Refiner.SectionLimit(3, new long[] { 2, 8, 12 }, -1, null);
+                if (limit != 8)
+                    throw new InvalidOperationException($"section end {limit}");
+                if (Refiner.SectionLimit(8, new long[] { 8, 12 }, 10, null) != 10)
+                    throw new InvalidOperationException("a section being closed was not the limit");
+                if (Refiner.SectionLimit(8, Array.Empty<long>(), -1, 9) != 9)
+                    throw new InvalidOperationException("ending a section did not cap the paragraph");
+                if (Refiner.SectionLimit(8, new long[] { 8 }, -1, null) != long.MaxValue)
+                    throw new InvalidOperationException("a finished section still capped the next one");
+                return "paragraphs stop at the section end";
             });
 
             Check("markdown folder", () => LectureDocument.DefaultSaveFolder);

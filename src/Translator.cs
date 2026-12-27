@@ -750,7 +750,15 @@ namespace LiveCaptionsTranslator
                 if (Setting.ContextAware && !TranslateAPI.IsLLMBased)
                 {
                     translatedText = await TranslateAPI.TranslateFunction($"{Caption.AwareContextsCaption} 🔤 {text} 🔤", token);
-                    translatedText = RegexPatterns.TargetSentence().Match(translatedText).Groups[1].Value;
+                    // The markers are gone: this sentence would stay empty. Translate it again without the context.
+                    string? marked = MarkedTranslation(translatedText);
+                    if (marked != null)
+                        translatedText = marked;
+                    else
+                    {
+                        translatedText = await TranslateAPI.TranslateFunction(text, token);
+                        translatedText = translatedText.Replace("🔤", "");
+                    }
                 }
                 else
                 {
@@ -780,6 +788,13 @@ namespace LiveCaptionsTranslator
             }
 
             return (translatedText, isChoke);
+        }
+
+        // The sentence a non-LLM API put between the context markers, or null when the markers are gone.
+        internal static string? MarkedTranslation(string translatedText)
+        {
+            var match = RegexPatterns.TargetSentence().Match(translatedText ?? string.Empty);
+            return match.Success ? match.Groups[1].Value : null;
         }
 
         public static async Task Log(string originalText, string translatedText)

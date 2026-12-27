@@ -63,9 +63,39 @@ namespace LiveCaptionsTranslator
             }
         }
 
+        // The last history id a paragraph may cover: the first section end after `afterId`, or the section
+        // being closed now. `long.MaxValue` when nothing has ended yet.
+        internal static long SectionLimit(long afterId, IEnumerable<long> sectionEnds, long closingThrough, long? pendingEnd)
+        {
+            long limit = long.MaxValue;
+            foreach (long end in sectionEnds)
+            {
+                if (end > afterId && end < limit)
+                    limit = end;
+            }
+            if (closingThrough > afterId && closingThrough < limit)
+                limit = closingThrough;
+            if (pendingEnd is long pending && pending > afterId && pending < limit)
+                limit = pending;
+            return limit;
+        }
+
+        private static async Task<long> CurrentSectionLimit()
+        {
+            var sections = await SectionLogger.LoadSectionsInRange(ClassSession.FirstHistoryId, long.MaxValue);
+            long? pendingEnd = Summarizer.EndSectionRequested
+                ? await SectionLogger.GetMaxHistoryId()
+                : null;
+            return SectionLimit(lastRefinedId, sections.Select(section => section.LastHistoryId),
+                Summarizer.ClosingThrough, pendingEnd);
+        }
+
         private static async Task Tick()
         {
             if (!Enabled || lastRefinedId < 0 || ClassSession.FirstHistoryId < 0)
+                return;
+            // Pausing translation also pauses paragraph refinement.
+            if (Translator.LogOnlyFlag)
                 return;
 
             int generation = SQLiteHistoryLogger.Generation;
@@ -75,11 +105,20 @@ namespace LiveCaptionsTranslator
             if (lines.Count == 0)
                 return;
 
+            // A refined paragraph stays inside one section: stop at "结束本节" or an automatic split.
+            long limit = await CurrentSectionLimit();
+            if (limit < long.MaxValue)
+                lines = lines.Where(line => line.Id <= limit).ToList();
+            if (lines.Count == 0)
+                return;
+            bool atBoundary = limit < long.MaxValue;
+
             // Wait for a natural break, or for enough text, but don't hold sentences back for long.
             int chars = lines.Sum(line => line.SourceText.Length);
-            bool paused = DateTime.Now - lines[^1].Time >= PAUSE || !ClassSession.IsRunning;
+            bool paused = DateTime.Now - lines[^1].Time >= PAUSE || !ClassSession.IsRunning || atBoundary;
             bool ready = lines.Count >= MAX_LINES || chars >= MAX_CHARS ||
-                         (paused && (lines.Count >= MIN_LINES || chars >= 120 || DateTime.Now - lines[0].Time >= PAUSE * 3));
+                         (paused && (lines.Count >= MIN_LINES || chars >= 120 ||
+                                     DateTime.Now - lines[0].Time >= PAUSE * 3 || atBoundary));
             if (!ready)
                 return;
 
@@ -96,15 +135,21 @@ namespace LiveCaptionsTranslator
                     return;
                 // Keep going instead of retrying the same sentences forever.
                 failures = 0;
-                source = string.Join(" ", batch.Select(line => line.SourceText));
+                source = LectureDocument.JoinSentences(batch.Select(line => line.SourceText));
                 // Without the sentences that have no translation (a failed request, translation paused).
-                translation = string.Join(" ", batch
+                translation = LectureDocument.JoinSentences(batch
                     .Select(line => LectureDocument.CleanTranslation(line.TranslatedText))
                     .Where(text => text.Length > 0));
             }
 
             // The history was cleared meanwhile: its ids will be used again, for other sentences.
             if (generation != SQLiteHistoryLogger.Generation)
+                return;
+            // Translation was paused while this paragraph was being written.
+            if (Translator.LogOnlyFlag)
+                return;
+            // The section may have been closed while the paragraph was written.
+            if (batch[^1].Id > await CurrentSectionLimit())
                 return;
             await SectionLogger.AddParagraph(batch[0].Time, batch[0].Id, batch[^1].Id, source, translation);
             // Unless a new class has started (`Reset`) in the meantime.

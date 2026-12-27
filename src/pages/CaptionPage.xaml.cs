@@ -249,10 +249,10 @@ namespace LiveCaptionsTranslator
             List<SectionEntry> sections;
             try
             {
-                // Only this class's sections: the previous class is in the history.
+                // Before a class starts, neither side shows an earlier class. After one starts, only this class.
                 sections = ClassSession.FirstHistoryId >= 0
                     ? await SectionLogger.LoadSectionsInRange(ClassSession.FirstHistoryId, long.MaxValue)
-                    : await SectionLogger.LoadSections(DateTime.Today);
+                    : new List<SectionEntry>();
             }
             catch (Exception)
             {
