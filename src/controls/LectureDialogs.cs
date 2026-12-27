@@ -119,6 +119,23 @@ namespace LiveCaptionsTranslator
             return result == ContentDialogResult.Primary;
         }
 
+        // true = also delete saved files, false = keep them, null = cancel. Default is keep the files.
+        public static async Task<bool?> AskDeleteSavedFiles()
+        {
+            var result = await Show("要不要同时删已保存的文件？",
+                new TextBlock
+                {
+                    Text = "默认保留保存位置里的转录和笔记初稿。删除文件后无法恢复。",
+                    TextWrapping = TextWrapping.Wrap,
+                },
+                "保留文件", "取消", ContentDialogButton.Primary, "同时删除文件");
+            if (result == ContentDialogResult.Primary)
+                return false;
+            if (result == ContentDialogResult.Secondary)
+                return true;
+            return null;
+        }
+
         // Asks for one line of text. Returns it trimmed, or null if cancelled.
         public static async Task<string?> AskText(string title, string label, string text)
         {

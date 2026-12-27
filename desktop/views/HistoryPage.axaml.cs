@@ -389,8 +389,8 @@ namespace LiveCaptionsTranslator
             {
                 await LectureStore.RenameLecture(lecture.Id, chosen.Name, chosen.Course);
                 var renamed = await LectureStore.GetLecture(lecture.Id);
-                if (renamed != null && !string.IsNullOrEmpty(renamed.FilePath))
-                    await LectureDocument.Save(renamed);
+                if (renamed != null)
+                    await LectureDocument.RelocateExisting(renamed);
             }
             catch (Exception ex)
             {
@@ -437,11 +437,20 @@ namespace LiveCaptionsTranslator
                 return;
             }
             if (!await LectureDialogs.Confirm($"要删除“{lecture.Name}”吗？",
-                    "这节课的原文、译文和小节总结都会删除，已保存的文件不受影响。此操作无法撤销！", "删除"))
+                    "这节课的原文、译文和小节总结都会删除。此操作无法撤销！", "删除"))
+                return;
+            bool? deleteFiles = await LectureDialogs.AskDeleteSavedFiles();
+            if (deleteFiles == null)
                 return;
             try
             {
                 await LectureStore.DeleteLecture(lecture);
+                if (deleteFiles == true)
+                {
+                    int filesLeft = LectureDocument.DeleteSavedFiles(lecture);
+                    if (filesLeft > 0)
+                        SnackbarHost.Show("部分文件仍保留。", $"{filesLeft} 个文件不在当前保存目录或无法删除，请手动检查。", SnackbarType.Warning, timeout: 5);
+                }
             }
             catch (Exception ex)
             {
@@ -458,7 +467,7 @@ namespace LiveCaptionsTranslator
             try
             {
                 var lecture = await LectureStore.GetLecture(currentLecture.Id) ?? currentLecture;
-                string path = await LectureDocument.Save(lecture);
+                string path = await LectureDocument.EnsureSaved(lecture);
                 currentLecture.FilePath = path;
                 LectureDialogs.ShowInFolder(path);
             }
@@ -477,8 +486,7 @@ namespace LiveCaptionsTranslator
             {
                 var lecture = await LectureStore.GetLecture(currentLecture.Id) ?? currentLecture;
                 // The draft goes next to the transcript file, so make sure that exists.
-                if (string.IsNullOrEmpty(lecture.FilePath) || !File.Exists(lecture.FilePath))
-                    await LectureDocument.Save(lecture);
+                await LectureDocument.EnsureSaved(lecture);
                 string? path = await LectureSaving.WriteNotesDraft(lecture);
                 if (path != null)
                     LectureDialogs.ShowInFolder(path);
@@ -571,7 +579,7 @@ namespace LiveCaptionsTranslator
                     {
                         await LectureStore.DeleteLecture(lecture);
                         if (deleteFiles == true)
-                            filesLeft += DeleteSavedFiles(lecture);
+                            filesLeft += LectureDocument.DeleteSavedFiles(lecture);
                     }
                     foreach (var course in courses)
                     {
@@ -594,103 +602,6 @@ namespace LiveCaptionsTranslator
             catch (Exception ex)
             {
                 SnackbarHost.Show("批量删除失败。", ex.Message, SnackbarType.Error, timeout: 5, closeButton: true);
-            }
-        }
-
-        // Removes the saved transcript of a deleted lecture and its notes draft. Only files inside the save folder
-        // are touched. Returns how many files were left where they are.
-        private static int DeleteSavedFiles(LectureRecord lecture)
-        {
-            if (string.IsNullOrWhiteSpace(lecture.FilePath))
-                return 0;
-            int left = 0;
-            try
-            {
-                string root = Path.GetFullPath(LectureDocument.SaveFolder).TrimEnd(Path.DirectorySeparatorChar)
-                              + Path.DirectorySeparatorChar;
-                string path = Path.GetFullPath(lecture.FilePath);
-                // Linux paths that differ only by case are different folders. macOS follows the volume in use.
-                var comparison = SavePathComparison(LectureDocument.SaveFolder);
-                if (!IsInsideSaveFolder(path, root, comparison))
-                    return 1;
-                foreach (string file in new[] { path, LectureNotes.DraftPath(lecture) })
-                {
-                    try
-                    {
-                        string full = Path.GetFullPath(file);
-                        if (!IsInsideSaveFolder(full, root, comparison))
-                        {
-                            left++;
-                            continue;
-                        }
-                        if (File.Exists(full))
-                            File.Delete(full);
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    {
-                        left++;
-                    }
-                }
-            }
-            catch (Exception)
-            {
-                // A recorded path that cannot even be read as one: whatever is there stays.
-                left++;
-            }
-            return left;
-        }
-
-        // True when `path` is inside the save folder. `root` already ends with a directory separator.
-        internal static bool IsInsideSaveFolder(string path, string root, StringComparison comparison) =>
-            path.StartsWith(root, comparison);
-
-        // Linux filesystems are case-sensitive. macOS is usually case-insensitive, but a volume can be either,
-        // so the volume that holds the save folder decides.
-        internal static StringComparison SavePathComparison(string saveFolder)
-        {
-            if (OperatingSystem.IsLinux())
-                return StringComparison.Ordinal;
-            return FolderIgnoresCase(saveFolder) ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        }
-
-        private static bool FolderIgnoresCase(string folder)
-        {
-            string? probe = null;
-            try
-            {
-                string probeDir = Path.GetFullPath(folder);
-                while (!Directory.Exists(probeDir))
-                {
-                    string? parent = Path.GetDirectoryName(probeDir);
-                    if (string.IsNullOrEmpty(parent) || parent == probeDir)
-                    {
-                        probeDir = Path.GetTempPath();
-                        break;
-                    }
-                    probeDir = parent;
-                }
-
-                string token = "LctCase" + Guid.NewGuid().ToString("N");
-                probe = Path.Combine(probeDir, token);
-                File.WriteAllText(probe, string.Empty);
-                string flipped = Path.Combine(probeDir, token.ToLowerInvariant());
-                return !string.Equals(probe, flipped, StringComparison.Ordinal) && File.Exists(flipped);
-            }
-            catch (Exception)
-            {
-                // Without a probe, compare case-sensitively so a differently cased folder is left alone.
-                return false;
-            }
-            finally
-            {
-                try
-                {
-                    if (probe != null && File.Exists(probe))
-                        File.Delete(probe);
-                }
-                catch (Exception)
-                {
-                }
             }
         }
 

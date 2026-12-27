@@ -15,8 +15,15 @@ namespace LiveCaptionsTranslator
         public static async Task<bool> Ask(string title, Control content, string primary, string close = "取消",
             Control? focus = null, string? secondary = null, Action? secondaryClicked = null)
         {
+            return await AskChoice(title, content, primary, close, focus, secondary, secondaryClicked) == 1;
+        }
+
+        // 0 = close / cancel, 1 = primary, 2 = secondary.
+        private static async Task<int> AskChoice(string title, Control content, string primary, string close = "取消",
+            Control? focus = null, string? secondary = null, Action? secondaryClicked = null)
+        {
             var owner = Shell.Main;
-            bool result = false;
+            int result = 0;
             var window = new Window
             {
                 Title = title,
@@ -31,7 +38,7 @@ namespace LiveCaptionsTranslator
             primaryButton.Classes.Add("accent");
             primaryButton.Click += (s, e) =>
             {
-                result = true;
+                result = 1;
                 window.Close();
             };
             var closeButton = new Button { Content = close, IsCancel = true, MinWidth = 80, Margin = new Thickness(8, 0, 0, 0) };
@@ -49,6 +56,7 @@ namespace LiveCaptionsTranslator
                 var secondaryButton = new Button { Content = secondary, MinWidth = 80, Margin = new Thickness(8, 0, 0, 0) };
                 secondaryButton.Click += (s, e) =>
                 {
+                    result = 2;
                     secondaryClicked?.Invoke();
                     window.Close();
                 };
@@ -91,83 +99,24 @@ namespace LiveCaptionsTranslator
             return Ask(title, text, primary);
         }
 
-        // true = also delete saved files, false = keep them, null = cancel. The default button keeps the files.
+        // true = also delete saved files, false = keep them, null = cancel. Default is keep the files.
         public static async Task<bool?> AskDeleteSavedFiles()
         {
-            var owner = Shell.Main;
-            bool? result = null;
-            var window = new Window
+            var text = new TextBlock
             {
-                Title = "要不要同时删已保存的文件？",
-                SizeToContent = SizeToContent.WidthAndHeight,
-                CanResize = false,
-                ShowInTaskbar = false,
-                WindowStartupLocation = owner == null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner,
-                MinWidth = 380,
+                Text = "默认保留保存位置里的转录和笔记初稿。删除文件后无法恢复。",
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 420,
+                LineHeight = 21,
             };
-
-            var keepButton = new Button { Content = "保留文件", IsDefault = true, MinWidth = 80 };
-            keepButton.Classes.Add("accent");
-            keepButton.Click += (s, e) =>
+            int choice = await AskChoice("要不要同时删已保存的文件？", text, "保留文件", "取消",
+                secondary: "同时删除文件");
+            return choice switch
             {
-                result = false;
-                window.Close();
+                1 => false,
+                2 => true,
+                _ => null,
             };
-            var deleteButton = new Button
-            {
-                Content = "同时删除文件",
-                MinWidth = 80,
-                Margin = new Thickness(8, 0, 0, 0),
-            };
-            deleteButton.Click += (s, e) =>
-            {
-                result = true;
-                window.Close();
-            };
-            var cancelButton = new Button
-            {
-                Content = "取消",
-                IsCancel = true,
-                MinWidth = 80,
-                Margin = new Thickness(8, 0, 0, 0),
-            };
-            cancelButton.Click += (s, e) => window.Close();
-
-            window.Content = new StackPanel
-            {
-                Margin = new Thickness(20),
-                MaxWidth = 520,
-                Children =
-                {
-                    new TextBlock { Text = window.Title, Classes = { "title" } },
-                    new TextBlock
-                    {
-                        Text = "默认保留保存位置里的转录和笔记初稿。删除文件后无法恢复。",
-                        TextWrapping = TextWrapping.Wrap,
-                        MaxWidth = 420,
-                        LineHeight = 21,
-                    },
-                    new StackPanel
-                    {
-                        Orientation = Orientation.Horizontal,
-                        HorizontalAlignment = HorizontalAlignment.Right,
-                        Margin = new Thickness(0, 20, 0, 0),
-                        Children = { keepButton, deleteButton, cancelButton },
-                    },
-                },
-            };
-            window.Opened += (s, e) => keepButton.Focus();
-
-            if (owner != null)
-                await window.ShowDialog(owner);
-            else
-            {
-                var closed = new TaskCompletionSource();
-                window.Closed += (s, e) => closed.TrySetResult();
-                window.Show();
-                await closed.Task;
-            }
-            return result;
         }
 
         public static async Task<string?> AskText(string title, string label, string text)

@@ -1,6 +1,5 @@
 ﻿using System.Windows;
 using System.Windows.Controls;
-using System.IO;
 using System.Windows.Input;
 using Microsoft.Win32;
 using Wpf.Ui.Controls;
@@ -246,7 +245,9 @@ namespace LiveCaptionsTranslator
 
                 if (lectures.Count == 0 && courses.Count == 0) return;
                 if (!await LectureDialogs.Confirm($"删除选中的 {courses.Count} 门课程、{lectures.Count} 节课？",
-                        "原文、译文、小节总结及对应的已保存转录和笔记文件将删除。此操作无法撤销。", "删除")) return;
+                        "原文、译文和小节总结将删除。此操作无法撤销。", "删除")) return;
+                bool? deleteFiles = lectures.Count == 0 ? false : await LectureDialogs.AskDeleteSavedFiles();
+                if (deleteFiles == null) return;
 
                 try
                 {
@@ -254,7 +255,8 @@ namespace LiveCaptionsTranslator
                     foreach (var lecture in lectures)
                     {
                         await LectureStore.DeleteLecture(lecture);
-                        filesLeft += DeleteSavedFiles(lecture);
+                        if (deleteFiles == true)
+                            filesLeft += LectureDocument.DeleteSavedFiles(lecture);
                     }
                     foreach (var course in courses)
                     {
@@ -276,40 +278,6 @@ namespace LiveCaptionsTranslator
             {
                 SnackbarHost.Show("批量删除失败。", ex.Message, SnackbarType.Error, timeout: 5, closeButton: true);
             }
-        }
-
-        // Removes the saved transcript of a deleted lecture and its notes draft. Only files inside the save folder
-        // are touched. Returns how many files were left where they are.
-        private static int DeleteSavedFiles(LectureRecord lecture)
-        {
-            if (string.IsNullOrWhiteSpace(lecture.FilePath))
-                return 0;
-            int left = 0;
-            try
-            {
-                string root = Path.GetFullPath(LectureDocument.SaveFolder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                string path = Path.GetFullPath(lecture.FilePath);
-                if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                    return 1;
-                foreach (string file in new[] { path, LectureNotes.DraftPath(lecture) })
-                {
-                    try
-                    {
-                        if (File.Exists(file))
-                            File.Delete(file);
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    {
-                        left++;
-                    }
-                }
-            }
-            catch (Exception)
-            {
-                // A recorded path that cannot even be read as one: whatever is there stays.
-                left++;
-            }
-            return left;
         }
 
         private async void NewCourse_click(object sender, RoutedEventArgs e)
@@ -377,8 +345,8 @@ namespace LiveCaptionsTranslator
             {
                 await LectureStore.RenameLecture(lecture.Id, chosen.Name, chosen.Course);
                 var renamed = await LectureStore.GetLecture(lecture.Id);
-                if (renamed != null && !string.IsNullOrEmpty(renamed.FilePath))
-                    await LectureDocument.Save(renamed);
+                if (renamed != null)
+                    await LectureDocument.RelocateExisting(renamed);
             }
             catch (Exception ex)
             {
@@ -432,11 +400,20 @@ namespace LiveCaptionsTranslator
                 SnackbarHost.Show("这节课正在录制。", "请先点“停止”。", SnackbarType.Warning, timeout: 2);
                 return;
             }
-            if (!await LectureDialogs.Confirm($"要删除“{lecture.Name}”吗？", "这节课的原文、译文和小节总结都会删除，已保存的文件不受影响。此操作无法撤销！", "删除"))
+            if (!await LectureDialogs.Confirm($"要删除“{lecture.Name}”吗？", "这节课的原文、译文和小节总结都会删除。此操作无法撤销！", "删除"))
+                return;
+            bool? deleteFiles = await LectureDialogs.AskDeleteSavedFiles();
+            if (deleteFiles == null)
                 return;
             try
             {
                 await LectureStore.DeleteLecture(lecture);
+                if (deleteFiles == true)
+                {
+                    int filesLeft = LectureDocument.DeleteSavedFiles(lecture);
+                    if (filesLeft > 0)
+                        SnackbarHost.Show("部分文件仍保留。", $"{filesLeft} 个文件不在当前保存目录或无法删除，请手动检查。", SnackbarType.Warning, timeout: 5);
+                }
             }
             catch (Exception ex)
             {
@@ -453,7 +430,7 @@ namespace LiveCaptionsTranslator
             try
             {
                 var lecture = await LectureStore.GetLecture(currentLecture.Id) ?? currentLecture;
-                string path = await LectureDocument.Save(lecture);
+                string path = await LectureDocument.EnsureSaved(lecture);
                 currentLecture.FilePath = path;
                 LectureDialogs.ShowInFolder(path);
             }
@@ -472,8 +449,7 @@ namespace LiveCaptionsTranslator
             {
                 var lecture = await LectureStore.GetLecture(currentLecture.Id) ?? currentLecture;
                 // The draft goes next to the transcript file, so make sure that exists.
-                if (string.IsNullOrEmpty(lecture.FilePath) || !System.IO.File.Exists(lecture.FilePath))
-                    await LectureDocument.Save(lecture);
+                await LectureDocument.EnsureSaved(lecture);
                 string? path = await LectureSaving.WriteNotesDraft(lecture);
                 if (path != null)
                     LectureDialogs.ShowInFolder(path);
