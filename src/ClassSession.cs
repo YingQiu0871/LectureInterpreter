@@ -163,8 +163,11 @@ namespace LiveCaptionsTranslator
             // Translations still on their way are logged a moment after stopping: they belong to this class.
             await Translator.WaitUntilIdle(LAST_SENTENCES_TIMEOUT);
             long last = await SectionLogger.GetMaxHistoryId();
-            // A new class was started meanwhile: its sentences are not part of this one.
-            if (IsRunning && CurrentLectureId != lectureId)
+            // A later class may have started, and even stopped, during the wait: its sentences are not part of
+            // this one. Checking only `IsRunning` missed a class that began and ended in that window.
+            if (await LectureStore.FirstHistoryIdAfter(lectureId) is long laterFirst)
+                last = Math.Min(last, laterFirst);
+            else if (IsRunning && CurrentLectureId != lectureId)
                 last = Math.Min(last, FirstHistoryId);
             await LectureStore.FinishLecture(lectureId, DateTime.Now, last);
             try

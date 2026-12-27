@@ -221,6 +221,17 @@ namespace LiveCaptionsTranslator.utils
             return Convert.ToInt64(await command.ExecuteScalarAsync());
         }
 
+        // The first history id of the earliest lecture started after this one, or null if none has started yet.
+        public static async Task<long?> FirstHistoryIdAfter(long lectureId)
+        {
+            await using var connection = Open();
+            await using var command = new SqliteCommand(
+                "SELECT MIN(FirstHistoryId) FROM Lecture WHERE Id > @id", connection);
+            command.Parameters.AddWithValue("@id", lectureId);
+            object? value = await command.ExecuteScalarAsync();
+            return value is null or DBNull ? null : Convert.ToInt64(value);
+        }
+
         public static async Task<long> StartLecture(string courseName, string name, DateTime start, long firstHistoryId)
         {
             long courseId = await AddCourse(courseName);

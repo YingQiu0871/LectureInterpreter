@@ -21,6 +21,9 @@ namespace LiveCaptionsTranslator.utils
     {
         private const int SAMPLE_RATE = 16000;
         private const int CHUNK_MS = 100;
+        // Half-open sockets never complete ReceiveAsync. Heartbeat is on, so a live task still gets messages
+        // during silence; a minute with none means the connection is gone and the session should reconnect.
+        private static readonly TimeSpan RECEIVE_IDLE_TIMEOUT = TimeSpan.FromSeconds(60);
 
         private static readonly object audioLock = new();
         private static readonly List<byte> pending = new();
@@ -820,7 +823,7 @@ namespace LiveCaptionsTranslator.utils
                 WebSocketReceiveResult result;
                 do
                 {
-                    result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), token);
+                    result = await ReceiveAsync(ws, buffer, token);
                     if (result.MessageType == WebSocketMessageType.Close)
                         throw new InvalidOperationException(
                             $"服务器断开了连接{(string.IsNullOrEmpty(ws.CloseStatusDescription) ? "" : "：" + ws.CloseStatusDescription)}");
@@ -836,6 +839,21 @@ namespace LiveCaptionsTranslator.utils
                     ? e.GetString() ?? string.Empty
                     : string.Empty;
                 return (evt, root);
+            }
+        }
+
+        private static async Task<WebSocketReceiveResult> ReceiveAsync(
+            ClientWebSocket ws, byte[] buffer, CancellationToken token)
+        {
+            using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
+            idle.CancelAfter(RECEIVE_IDLE_TIMEOUT);
+            try
+            {
+                return await ws.ReceiveAsync(new ArraySegment<byte>(buffer), idle.Token);
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            {
+                throw new TimeoutException("识别连接长时间没有收到数据。");
             }
         }
 

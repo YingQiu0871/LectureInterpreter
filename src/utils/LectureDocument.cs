@@ -211,7 +211,7 @@ namespace LiveCaptionsTranslator.utils
                 path = Path.Combine(folder, $"{SafeFileName(lecture.Name)} ({n}).md");
 
             string markdown = await ToMarkdown(lecture);
-            await File.WriteAllTextAsync(path, markdown, new UTF8Encoding(false));
+            await AtomicFile.WriteAllTextAsync(path, markdown, new UTF8Encoding(false));
 
             string? oldPath = string.IsNullOrEmpty(lecture.FilePath) ||
                               string.Equals(path, lecture.FilePath, StringComparison.OrdinalIgnoreCase)
