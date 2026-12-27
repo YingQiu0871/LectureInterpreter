@@ -15,8 +15,15 @@ namespace LiveCaptionsTranslator
         public static async Task<bool> Ask(string title, Control content, string primary, string close = "取消",
             Control? focus = null, string? secondary = null, Action? secondaryClicked = null)
         {
+            return await AskChoice(title, content, primary, close, focus, secondary, secondaryClicked) == 1;
+        }
+
+        // 0 = close / cancel, 1 = primary, 2 = secondary.
+        private static async Task<int> AskChoice(string title, Control content, string primary, string close = "取消",
+            Control? focus = null, string? secondary = null, Action? secondaryClicked = null)
+        {
             var owner = Shell.Main;
-            bool result = false;
+            int result = 0;
             var window = new Window
             {
                 Title = title,
@@ -31,7 +38,7 @@ namespace LiveCaptionsTranslator
             primaryButton.Classes.Add("accent");
             primaryButton.Click += (s, e) =>
             {
-                result = true;
+                result = 1;
                 window.Close();
             };
             var closeButton = new Button { Content = close, IsCancel = true, MinWidth = 80, Margin = new Thickness(8, 0, 0, 0) };
@@ -49,6 +56,7 @@ namespace LiveCaptionsTranslator
                 var secondaryButton = new Button { Content = secondary, MinWidth = 80, Margin = new Thickness(8, 0, 0, 0) };
                 secondaryButton.Click += (s, e) =>
                 {
+                    result = 2;
                     secondaryClicked?.Invoke();
                     window.Close();
                 };
@@ -89,6 +97,26 @@ namespace LiveCaptionsTranslator
         {
             var text = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 420, LineHeight = 21 };
             return Ask(title, text, primary);
+        }
+
+        // true = also delete saved files, false = keep them, null = cancel. Default is keep the files.
+        public static async Task<bool?> AskDeleteSavedFiles()
+        {
+            var text = new TextBlock
+            {
+                Text = "默认保留保存位置里的转录和笔记初稿。删除文件后无法恢复。",
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 420,
+                LineHeight = 21,
+            };
+            int choice = await AskChoice("要不要同时删已保存的文件？", text, "保留文件", "取消",
+                secondary: "同时删除文件");
+            return choice switch
+            {
+                1 => false,
+                2 => true,
+                _ => null,
+            };
         }
 
         public static async Task<string?> AskText(string title, string label, string text)

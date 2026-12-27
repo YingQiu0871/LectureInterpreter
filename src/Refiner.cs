@@ -135,9 +135,9 @@ namespace LiveCaptionsTranslator
                     return;
                 // Keep going instead of retrying the same sentences forever.
                 failures = 0;
-                source = string.Join(" ", batch.Select(line => line.SourceText));
+                source = LectureDocument.JoinSentences(batch.Select(line => line.SourceText));
                 // Without the sentences that have no translation (a failed request, translation paused).
-                translation = string.Join(" ", batch
+                translation = LectureDocument.JoinSentences(batch
                     .Select(line => LectureDocument.CleanTranslation(line.TranslatedText))
                     .Where(text => text.Length > 0));
             }
