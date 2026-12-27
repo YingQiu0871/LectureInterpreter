@@ -183,7 +183,12 @@ namespace LiveCaptionsTranslator.utils
             return sb.ToString();
         }
 
-        private static string SafeFileName(string name, int maxBytes = 200)
+        // Linux/macOS NAME_MAX is 255 bytes. A notes draft is "<lecture> 笔记初稿.md" (16 extra UTF-8 bytes).
+        private const int FileNameByteLimit = 255;
+        private static readonly int LectureStemByteLimit =
+            FileNameByteLimit - Encoding.UTF8.GetByteCount(" 笔记初稿.md");
+
+        private static string SafeFileName(string name, int? maxBytes = null)
         {
             var invalid = Path.GetInvalidFileNameChars();
             var cleaned = new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim().TrimEnd('.');
@@ -194,7 +199,8 @@ namespace LiveCaptionsTranslator.utils
             // that courses keep the folders they have.
             if (!OperatingSystem.IsWindows())
             {
-                while (Encoding.UTF8.GetByteCount(cleaned) > maxBytes)
+                int limit = maxBytes ?? LectureStemByteLimit;
+                while (Encoding.UTF8.GetByteCount(cleaned) > limit)
                     cleaned = cleaned[..^(char.IsLowSurrogate(cleaned[^1]) ? 2 : 1)];
             }
             return cleaned.Length == 0 ? "未命名" : cleaned;
@@ -203,7 +209,7 @@ namespace LiveCaptionsTranslator.utils
         // Writes <save folder>\<course>\<lecture name>.md (replacing this lecture's earlier file) and returns its path.
         public static async Task<string> Save(LectureRecord lecture)
         {
-            string folder = Path.Combine(SaveFolder, SafeFileName(lecture.CourseName, 255));
+            string folder = Path.Combine(SaveFolder, SafeFileName(lecture.CourseName, FileNameByteLimit));
             Directory.CreateDirectory(folder);
             string path = Path.Combine(folder, SafeFileName(lecture.Name) + ".md");
             for (int n = 2; File.Exists(path) &&
