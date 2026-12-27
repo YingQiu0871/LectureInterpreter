@@ -653,6 +653,21 @@ namespace LiveCaptionsTranslator
                 return "failed translations keep a hint";
             });
 
+            Check("hotkeys", () =>
+            {
+                if (!Hotkeys.TryParse("Ctrl+Alt+S", out var end) || end.Display != Hotkeys.EndSectionDefault)
+                    throw new InvalidOperationException("the default end-section shortcut was not read");
+                if (!Hotkeys.TryParse("ctrl+shift+f8", out var custom) || custom.Display != "Ctrl+Shift+F8")
+                    throw new InvalidOperationException("a changed shortcut was not read");
+                if (Hotkeys.TryParse("S", out _) || Hotkeys.TryParse("Ctrl+", out _))
+                    throw new InvalidOperationException("an incomplete shortcut was accepted");
+                var state = new MainWindowState();
+                if (!state.EndSectionHotkeyEnabled || state.EndSectionHotkey != Hotkeys.EndSectionDefault ||
+                    !state.ToggleSpeechHotkeyEnabled || state.ToggleSpeechHotkey != Hotkeys.ToggleSpeechDefault)
+                    throw new InvalidOperationException("the default shortcuts changed");
+                return state.EndSectionHotkey + " / " + state.ToggleSpeechHotkey;
+            });
+
             Check("lost context markers", () =>
             {
                 if (Translator.MarkedTranslation("前文 🔤 今天上课。 🔤") != "今天上课。")

@@ -2,6 +2,7 @@
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 
 using LiveCaptionsTranslator.models;
 using LiveCaptionsTranslator.utils;
@@ -20,6 +21,11 @@ namespace LiveCaptionsTranslator
         // The sentences of this class. The page is kept alive between visits, and so is its list.
         private readonly TranscriptView transcript = new();
         private bool followTranscript = true;
+        // Set by the reader (wheel, scroll bar, keys) and read in ScrollChanged. Virtualization can
+        // change the estimated extent in that same event, so the offset move alone is not enough.
+        private bool transcriptUserScroll;
+        private bool transcriptScrollBarDrag;
+        private ScrollViewer? transcriptScroll;
 
         public CaptionPage()
         {
@@ -27,17 +33,24 @@ namespace LiveCaptionsTranslator
             DataContext = Translator.Caption;
 
             SectionColumn.Width = new GridLength(Math.Max(Translator.Setting.MainWindow.SectionPanelWidth, 180));
-            ScrollHelper.UseOwnScrollViewer(this, TranscriptScroll, SectionScroll);
+            ScrollHelper.UseOwnScrollViewer(this, TranscriptList, SectionScroll);
 
             TranscriptList.ItemsSource = transcript.Lines;
+            // Tunnel first: the list's viewer scrolls on PreviewMouseWheel and marks it handled, and that
+            // scroll raises ScrollChanged before a later handler on the viewer would run.
+            TranscriptList.AddHandler(PreviewMouseWheelEvent, new MouseWheelEventHandler(TranscriptList_PreviewMouseWheel), true);
+            TranscriptList.PreviewMouseDown += TranscriptList_PreviewMouseDown;
+            TranscriptList.PreviewMouseUp += TranscriptList_PreviewMouseUp;
+            TranscriptList.LostMouseCapture += (_, _) => transcriptScrollBarDrag = false;
+            TranscriptList.PreviewKeyDown += TranscriptList_PreviewKeyDown;
             transcript.Updated += () =>
                 TranscriptEmptyHint.Visibility = transcript.Lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            TranscriptScroll.ScrollChanged += TranscriptScroll_ScrollChanged;
             SectionPanel.SizeChanged += (s, e) => PlaceStatus();
 
             Loaded += async (s, e) =>
             {
                 AutoHeight();
+                HookTranscriptScroll();
                 Subscribe(false);
                 Subscribe(true);
                 OnSummaryStatusChanged();
@@ -52,22 +65,87 @@ namespace LiveCaptionsTranslator
         }
 
         // The list keeps showing its end while sentences are added, until the reader scrolls up; scrolling back
-        // down to the end follows again. Whether the end is in view is only looked at when the reader scrolls:
-        // right after rows were added the list has grown and its place has not been moved yet.
+        // down to the end follows again. Whether the end is in view is looked at when the reader scrolls,
+        // including a scroll that arrives together with a virtualizing extent change. Right after rows were
+        // added the list has grown and its place has not been moved yet, so following stays as it was.
+        private void HookTranscriptScroll()
+        {
+            if (transcriptScroll != null)
+                return;
+            transcriptScroll = ScrollHelper.FindScrollViewer(TranscriptList);
+            if (transcriptScroll != null)
+                transcriptScroll.ScrollChanged += TranscriptScroll_ScrollChanged;
+        }
+
+        private void TranscriptList_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (e.Delta != 0)
+                NoteTranscriptUserScroll();
+        }
+
+        private void TranscriptList_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (IsScrollBar(e.OriginalSource as DependencyObject))
+                transcriptScrollBarDrag = true;
+        }
+
+        private void TranscriptList_PreviewMouseUp(object sender, MouseButtonEventArgs e) =>
+            transcriptScrollBarDrag = false;
+
+        private void TranscriptList_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key is Key.Up or Key.Down or Key.PageUp or Key.PageDown or Key.Home or Key.End)
+                NoteTranscriptUserScroll();
+        }
+
+        // The scroll itself raises ScrollChanged before this input finishes. Clear a flag that never
+        // moved the list, so a later sentence can still be followed.
+        private void NoteTranscriptUserScroll()
+        {
+            transcriptUserScroll = true;
+            Dispatcher.BeginInvoke(() => transcriptUserScroll = false, System.Windows.Threading.DispatcherPriority.Background);
+        }
+
+        private static bool IsScrollBar(DependencyObject? node)
+        {
+            while (node != null)
+            {
+                if (node is ScrollBar)
+                    return true;
+                node = VisualTreeHelper.GetParent(node);
+            }
+            return false;
+        }
+
         private void TranscriptScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
         {
-            if (!ReferenceEquals(e.OriginalSource, TranscriptScroll))
+            if (transcriptScroll == null || !ReferenceEquals(e.OriginalSource, transcriptScroll))
                 return;
+
+            // A reader scroll can share this event with a virtualizing extent change: wrapped rows of
+            // different heights are realized, and the estimated extent moves. The reader's own scroll
+            // is recorded before the offset moves, and following is updated from that, even when the
+            // extent changed too. A size change with no reader scroll leaves following as it was.
+            bool userScroll = transcriptUserScroll || transcriptScrollBarDrag;
+            bool nearEnd = transcriptScroll.VerticalOffset >= transcriptScroll.ScrollableHeight - 20;
+            if (userScroll && (e.VerticalChange != 0 || !nearEnd))
+            {
+                followTranscript = nearEnd;
+                if (e.VerticalChange != 0)
+                    transcriptUserScroll = false;
+            }
+            else if (e.VerticalChange != 0 && e.ExtentHeightChange == 0 && e.ViewportHeightChange == 0)
+                followTranscript = nearEnd;
+
             if (e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0)
             {
-                // The list or the page changed its size.
-                if (followTranscript)
-                    TranscriptScroll.ScrollToEnd();
-                else if (TranscriptScroll.ScrollableHeight <= 0)
+                // The list or the page changed its size. A reader scroll that has not moved the offset
+                // yet is left alone: snapping to the end here would undo that scroll.
+                if (followTranscript && !userScroll)
+                    transcriptScroll.ScrollToEnd();
+                else if (transcriptScroll.ScrollableHeight <= 0)
                     followTranscript = true;    // Nothing to scroll (a new class): its sentences are followed again.
             }
-            else if (e.VerticalChange != 0)
-                followTranscript = TranscriptScroll.VerticalOffset >= TranscriptScroll.ScrollableHeight - 20;
         }
 
         private void BigModeToggle_Changed(object sender, RoutedEventArgs e)

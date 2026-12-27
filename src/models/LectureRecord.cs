@@ -54,4 +54,18 @@ namespace LiveCaptionsTranslator.models
             IsSummaryVisible ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
 #endif
     }
+
+    // One row of the history detail list: a section heading, or one sentence of that section.
+    // The list is flattened so a long class only draws the rows that are on screen.
+    public class HistoryDetailRow
+    {
+        public bool IsHeader { get; set; }
+        public bool IsLine { get; set; }
+        public bool IsLastInSection { get; set; }
+        public string Header { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+        public string Summary { get; set; } = string.Empty;
+        public bool IsSummaryVisible { get; set; }
+        public HistoryLine? Line { get; set; }
+    }
 }

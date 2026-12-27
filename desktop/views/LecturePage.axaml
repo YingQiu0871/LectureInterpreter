@@ -24,7 +24,7 @@
     </UserControl.Styles>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <Grid Margin="16,16,4,4" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+        <Grid Margin="16,16,4,4" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
 
             <!-- Left column: input, model / API. The last card of a column takes what is left of the row, so both
                  columns end at the same height. -->
@@ -40,7 +40,11 @@
                         <TextBlock Text="阿里云实时语音识别（更准，按时长收费）" TextWrapping="Wrap" />
 
                         <TextBlock Classes="label" Text="阿里云百炼 API Key" />
-                        <TextBox x:Name="AsrKeyBox" PasswordChar="●" />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBox x:Name="AsrKeyBox" PasswordChar="●" />
+                            <Button x:Name="AsrKeyReveal" Grid.Column="1" Margin="8,0,0,0" Content="显示"
+                                    Click="AsrKeyReveal_Click" />
+                        </Grid>
                         <TextBlock x:Name="AsrKeyStatus" Classes="hint" />
                         <TextBlock Classes="hint"
                                    Text="在阿里云百炼控制台（bailian.console.aliyun.com）开通后创建 API Key。如果 ① 里用的是通义千问，可以填同一个 Key。" />
@@ -111,7 +115,11 @@
                         <TextBox x:Name="ApiUrlBox" Watermark="https://…/chat/completions" />
 
                         <TextBlock Classes="label" Text="API Key" />
-                        <TextBox x:Name="ApiKeyBox" PasswordChar="●" />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBox x:Name="ApiKeyBox" PasswordChar="●" />
+                            <Button x:Name="ApiKeyReveal" Grid.Column="1" Margin="8,0,0,0" Content="显示"
+                                    Click="ApiKeyReveal_Click" />
+                        </Grid>
                         <TextBlock x:Name="ApiKeyStatus" Classes="hint" />
 
                         <TextBlock Classes="label" Text="模型（可从列表选，也可以直接输入）" />
@@ -354,8 +362,35 @@
                 </StackPanel>
             </Border>
 
+            <!-- Full width: shortcuts -->
+            <Border Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Classes="card">
+                <StackPanel>
+                    <TextBlock Classes="title" Margin="0,0,0,4" Text="快捷键" />
+                    <Grid Classes="formRow" ColumnDefinitions="*,Auto">
+                        <TextBlock Text="结束本节" />
+                        <ToggleSwitch x:Name="EndSectionHotkeySwitch" Grid.Column="1" Classes="bare"
+                                      AutomationProperties.Name="启用结束本节快捷键" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,6,0,0">
+                        <TextBox x:Name="EndSectionHotkeyBox" IsReadOnly="True" Watermark="点这里，再按下新的组合键" />
+                        <Button Grid.Column="1" Margin="8,0,0,0" Content="恢复默认" Click="ResetEndSectionHotkey_Click" />
+                    </Grid>
+                    <Grid Classes="formRow" ColumnDefinitions="*,Auto">
+                        <TextBlock Text="开关耳机播报" />
+                        <ToggleSwitch x:Name="ToggleSpeechHotkeySwitch" Grid.Column="1" Classes="bare"
+                                      AutomationProperties.Name="启用开关播报快捷键" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,6,0,0">
+                        <TextBox x:Name="ToggleSpeechHotkeyBox" IsReadOnly="True" Watermark="点这里，再按下新的组合键" />
+                        <Button Grid.Column="1" Margin="8,0,0,0" Content="恢复默认" Click="ResetToggleSpeechHotkey_Click" />
+                    </Grid>
+                    <TextBlock Classes="hint"
+                               Text="默认仍是 Ctrl+Alt+S（结束本节）和 Ctrl+Alt+M（开关播报）。点快捷键框后按下新的组合键即可改掉；关掉后仍可用标题栏按钮。这些快捷键只在软件窗口处于前台时有效。" />
+                </StackPanel>
+            </Border>
+
             <!-- Full width: interface scale (Linux only, shown from code) -->
-            <Border x:Name="ScaleCard" Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Classes="card" IsVisible="False">
+            <Border x:Name="ScaleCard" Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" Classes="card" IsVisible="False">
                 <StackPanel>
                     <TextBlock Classes="title" Margin="0,0,0,4" Text="界面显示" />
                     <TextBlock Classes="label" Text="界面缩放" />
@@ -365,7 +400,7 @@
             </Border>
 
             <!-- Full width: prompt -->
-            <Border Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" Classes="card" Padding="16,8">
+            <Border Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2" Classes="card" Padding="16,8">
                 <Expander Header="高级：总结提示词">
                     <StackPanel Margin="0,0,0,8">
                         <TextBlock Classes="hint" Margin="0" Text="{}{0} 会被替换为目标语言。" />

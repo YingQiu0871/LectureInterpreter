@@ -21,9 +21,12 @@ namespace LiveCaptionsTranslator
         private const int WM_HOTKEY = 0x0312;
         private const uint MOD_ALT = 0x0001;
         private const uint MOD_CONTROL = 0x0002;
+        private const uint MOD_SHIFT = 0x0004;
+        private const uint MOD_WIN = 0x0008;
         private const uint MOD_NOREPEAT = 0x4000;
         private const int HOTKEY_END_SECTION = 0x5301;
         private const int HOTKEY_TOGGLE_SPEECH = 0x5302;
+        private bool hotKeyHookAdded;
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
@@ -453,14 +456,62 @@ namespace LiveCaptionsTranslator
         private void RegisterHotKeys()
         {
             var handle = new WindowInteropHelper(this).Handle;
-            HwndSource.FromHwnd(handle)?.AddHook(HotKeyHook);
-            // Ctrl+Alt+S: end the current section; Ctrl+Alt+M: mute / unmute speech.
-            bool ok = RegisterHotKey(handle, HOTKEY_END_SECTION, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x53);
-            ok &= RegisterHotKey(handle, HOTKEY_TOGGLE_SPEECH, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x4D);
-            if (!ok)
+            if (!hotKeyHookAdded)
+            {
+                HwndSource.FromHwnd(handle)?.AddHook(HotKeyHook);
+                hotKeyHookAdded = true;
+            }
+            ApplyHotkeys();
+        }
+
+        // Reads the shortcuts from the settings: each one can be changed or turned off.
+        public void ApplyHotkeys()
+        {
+            if (UiCheck.Active)
+                return;
+            var handle = new WindowInteropHelper(this).Handle;
+            if (handle == IntPtr.Zero)
+                return;
+            UnregisterHotKeys();
+
+            var state = Translator.Setting.MainWindow;
+            var failed = new List<string>();
+            if (!TryRegister(handle, HOTKEY_END_SECTION, state.EndSectionHotkeyEnabled, state.EndSectionHotkey,
+                    Hotkeys.EndSectionDefault, out string endShown))
+                failed.Add(endShown);
+            if (!TryRegister(handle, HOTKEY_TOGGLE_SPEECH, state.ToggleSpeechHotkeyEnabled, state.ToggleSpeechHotkey,
+                    Hotkeys.ToggleSpeechDefault, out string speechShown))
+                failed.Add(speechShown);
+            if (failed.Count > 0)
                 SnackbarHost.Show("[WARNING] 快捷键注册失败。",
-                    "Ctrl+Alt+S / Ctrl+Alt+M 可能被其他程序占用。", SnackbarType.Warning,
+                    string.Join(" / ", failed) + " 可能被其他程序占用。", SnackbarType.Warning,
                     timeout: 3, closeButton: true);
+        }
+
+        private static bool TryRegister(IntPtr handle, int id, bool enabled, string? gesture, string fallback,
+            out string shown)
+        {
+            shown = string.Empty;
+            if (!enabled)
+                return true;
+            if (!Hotkeys.TryParse(gesture, out var chord))
+                Hotkeys.TryParse(fallback, out chord);
+            shown = chord.Display;
+            return RegisterHotKey(handle, id, Modifiers(chord), (uint)chord.Key);
+        }
+
+        private static uint Modifiers(HotkeyChord chord)
+        {
+            uint modifiers = MOD_NOREPEAT;
+            if (chord.Alt)
+                modifiers |= MOD_ALT;
+            if (chord.Control)
+                modifiers |= MOD_CONTROL;
+            if (chord.Shift)
+                modifiers |= MOD_SHIFT;
+            if (chord.Windows)
+                modifiers |= MOD_WIN;
+            return modifiers;
         }
 
         private void UnregisterHotKeys()

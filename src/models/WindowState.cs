@@ -16,6 +16,10 @@ namespace LiveCaptionsTranslator.models
         private double sectionPanelWidth = 320;
         private string theme = "System";
         private double uiScale = 1.0;
+        private bool endSectionHotkeyEnabled = true;
+        private string endSectionHotkey = Hotkeys.EndSectionDefault;
+        private bool toggleSpeechHotkeyEnabled = true;
+        private string toggleSpeechHotkey = Hotkeys.ToggleSpeechDefault;
 
         public string Theme
         {
@@ -81,6 +85,42 @@ namespace LiveCaptionsTranslator.models
             {
                 translatedFontSize = value;
                 OnPropertyChanged("TranslatedFontSize");
+            }
+        }
+        public bool EndSectionHotkeyEnabled
+        {
+            get => endSectionHotkeyEnabled;
+            set
+            {
+                endSectionHotkeyEnabled = value;
+                OnPropertyChanged("EndSectionHotkeyEnabled");
+            }
+        }
+        public string EndSectionHotkey
+        {
+            get => endSectionHotkey;
+            set
+            {
+                endSectionHotkey = Hotkeys.Normalize(value, Hotkeys.EndSectionDefault);
+                OnPropertyChanged("EndSectionHotkey");
+            }
+        }
+        public bool ToggleSpeechHotkeyEnabled
+        {
+            get => toggleSpeechHotkeyEnabled;
+            set
+            {
+                toggleSpeechHotkeyEnabled = value;
+                OnPropertyChanged("ToggleSpeechHotkeyEnabled");
+            }
+        }
+        public string ToggleSpeechHotkey
+        {
+            get => toggleSpeechHotkey;
+            set
+            {
+                toggleSpeechHotkey = Hotkeys.Normalize(value, Hotkeys.ToggleSpeechDefault);
+                OnPropertyChanged("ToggleSpeechHotkey");
             }
         }
 

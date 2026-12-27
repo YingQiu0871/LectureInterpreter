@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using Microsoft.Win32;
 using NAudio.CoreAudioApi;
 
@@ -124,6 +125,85 @@ namespace LiveCaptionsTranslator
             ThemeBox.SelectedItem = ThemeBox.Items.Cast<ComboBoxItem>().FirstOrDefault(item =>
                 (string)item.Tag == state.Theme);
             UiScaleSlider.Value = state.UiScale;
+            LoadHotkeys();
+        }
+
+        private void LoadHotkeys()
+        {
+            var state = Translator.Setting.MainWindow;
+            EndSectionHotkeySwitch.IsChecked = state.EndSectionHotkeyEnabled;
+            ToggleSpeechHotkeySwitch.IsChecked = state.ToggleSpeechHotkeyEnabled;
+            EndSectionHotkeyBox.Text = state.EndSectionHotkey;
+            ToggleSpeechHotkeyBox.Text = state.ToggleSpeechHotkey;
+            EndSectionHotkeyBox.IsEnabled = state.EndSectionHotkeyEnabled;
+            ToggleSpeechHotkeyBox.IsEnabled = state.ToggleSpeechHotkeyEnabled;
+        }
+
+        private void HotkeySwitch_Changed(object sender, RoutedEventArgs e)
+        {
+            if (initializing)
+                return;
+            var state = Translator.Setting.MainWindow;
+            state.EndSectionHotkeyEnabled = EndSectionHotkeySwitch.IsChecked == true;
+            state.ToggleSpeechHotkeyEnabled = ToggleSpeechHotkeySwitch.IsChecked == true;
+            EndSectionHotkeyBox.IsEnabled = state.EndSectionHotkeyEnabled;
+            ToggleSpeechHotkeyBox.IsEnabled = state.ToggleSpeechHotkeyEnabled;
+            (App.Current.MainWindow as MainWindow)?.ApplyHotkeys();
+        }
+
+        private void HotkeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (sender is not System.Windows.Controls.TextBox box)
+                return;
+            e.Handled = true;
+            if (e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift
+                or Key.RightShift or Key.LWin or Key.RWin or Key.Tab or Key.Escape)
+                return;
+
+            Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+            int vk = KeyInterop.VirtualKeyFromKey(key);
+            bool control = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+            bool alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt) || e.Key == Key.System;
+            bool shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+            bool windows = Keyboard.Modifiers.HasFlag(ModifierKeys.Windows);
+            var chord = new HotkeyChord(control, alt, shift, windows, vk);
+            if (!Hotkeys.TryParse(chord.Display, out chord))
+            {
+                SnackbarHost.Show("这个组合不能当快捷键。", "请用 Ctrl / Alt / Shift 加上一个字母、数字，或单独用 F1–F24。",
+                    SnackbarType.Warning, timeout: 3, closeButton: true);
+                return;
+            }
+
+            var state = Translator.Setting.MainWindow;
+            bool endBox = ReferenceEquals(box, EndSectionHotkeyBox);
+            string other = endBox ? state.ToggleSpeechHotkey : state.EndSectionHotkey;
+            bool otherOn = endBox ? state.ToggleSpeechHotkeyEnabled : state.EndSectionHotkeyEnabled;
+            if (otherOn && string.Equals(other, chord.Display, StringComparison.OrdinalIgnoreCase))
+            {
+                SnackbarHost.Show("两个快捷键不能相同。", chord.Display, SnackbarType.Warning, timeout: 3, closeButton: true);
+                return;
+            }
+
+            if (endBox)
+                state.EndSectionHotkey = chord.Display;
+            else
+                state.ToggleSpeechHotkey = chord.Display;
+            box.Text = chord.Display;
+            (App.Current.MainWindow as MainWindow)?.ApplyHotkeys();
+        }
+
+        private void ResetEndSectionHotkey_click(object sender, RoutedEventArgs e)
+        {
+            Translator.Setting.MainWindow.EndSectionHotkey = Hotkeys.EndSectionDefault;
+            EndSectionHotkeyBox.Text = Hotkeys.EndSectionDefault;
+            (App.Current.MainWindow as MainWindow)?.ApplyHotkeys();
+        }
+
+        private void ResetToggleSpeechHotkey_click(object sender, RoutedEventArgs e)
+        {
+            Translator.Setting.MainWindow.ToggleSpeechHotkey = Hotkeys.ToggleSpeechDefault;
+            ToggleSpeechHotkeyBox.Text = Hotkeys.ToggleSpeechDefault;
+            (App.Current.MainWindow as MainWindow)?.ApplyHotkeys();
         }
 
         // Ctrl+wheel on the main window changes the scale too: keep the slider in step.
@@ -237,7 +317,7 @@ namespace LiveCaptionsTranslator
         private void FillKeyBox()
         {
             fillingKeyBox = true;
-            ApiKeyBox.Password = ApiConfig?.ApiKey ?? string.Empty;
+            ApiKeyBox.Text = ApiConfig?.ApiKey ?? string.Empty;
             fillingKeyBox = false;
             ShowApiKeyStatus();
         }
@@ -250,7 +330,7 @@ namespace LiveCaptionsTranslator
             {
                 // Changed elsewhere (e.g. the API settings window): show it here too.
                 string key = ApiConfig?.ApiKey ?? string.Empty;
-                if (ApiKeyBox.Password != key && !ApiKeyBox.IsKeyboardFocusWithin)
+                if (ApiKeyBox.Text != key && !ApiKeyBox.IsKeyboardFocusWithin)
                     FillKeyBox();
                 else
                     ShowApiKeyStatus();
@@ -428,11 +508,11 @@ namespace LiveCaptionsTranslator
 
         // Taken over on every keystroke / paste, independent of the page state, so the key can't be lost
         // by switching pages. Changing the key asks for the settings to be saved by itself.
-        private void ApiKeyBox_PasswordChanged(object sender, RoutedEventArgs e)
+        private void ApiKeyBox_TextChanged(object sender, RoutedEventArgs e)
         {
             if (fillingKeyBox || ApiConfig == null)
                 return;
-            string key = ApiProviders.CleanKey(ApiKeyBox.Password);
+            string key = ApiProviders.CleanKey(ApiKeyBox.Text);
             // Only the user clearing the box may erase a saved key, never a control reloading itself.
             if (key.Length == 0 && ApiConfig.ApiKey.Length > 0 && !ApiKeyBox.IsKeyboardFocusWithin)
             {
@@ -526,7 +606,7 @@ namespace LiveCaptionsTranslator
             fillingLanguageBox = false;
             ShowLanguageHint();
             fillingAsrKeyBox = true;
-            AsrKeyBox.Password = lecture.AsrApiKey;
+            AsrKeyBox.Text = lecture.AsrApiKey;
             fillingAsrKeyBox = false;
             ShowAsrKeyStatus();
         }
@@ -584,12 +664,12 @@ namespace LiveCaptionsTranslator
                   "这里选的语言用于小结、笔记、课件 OCR 和“只用课程原语言”时的播报。";
         }
 
-        private void AsrKeyBox_PasswordChanged(object sender, RoutedEventArgs e)
+        private void AsrKeyBox_TextChanged(object sender, RoutedEventArgs e)
         {
             if (fillingAsrKeyBox)
                 return;
             var lecture = Translator.Setting.Lecture;
-            string key = ApiProviders.CleanKey(AsrKeyBox.Password);
+            string key = ApiProviders.CleanKey(AsrKeyBox.Text);
             if (key.Length == 0 && lecture.AsrApiKey.Length > 0 && !AsrKeyBox.IsKeyboardFocusWithin)
             {
                 LoadEngine();
