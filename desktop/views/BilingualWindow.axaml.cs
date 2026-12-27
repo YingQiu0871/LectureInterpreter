@@ -22,6 +22,7 @@ namespace LiveCaptionsTranslator
 
         private static readonly IBrush OriginalBrush = new SolidColorBrush(Avalonia.Media.Color.FromRgb(0xC8, 0xC8, 0xC8));
         private static readonly IBrush TranslationBrush = Brushes.White;
+        private static readonly IBrush FailureBrush = new SolidColorBrush(Avalonia.Media.Color.FromRgb(0xFF, 0xB9, 0x00));
         private static readonly IBrush PinnedBrush = new SolidColorBrush(Avalonia.Media.Color.FromArgb(0x80, 0x8F, 0xD1, 0x8F));
         private static readonly IBrush UnpinnedBrush = new SolidColorBrush(Avalonia.Media.Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
 
@@ -159,13 +160,14 @@ namespace LiveCaptionsTranslator
             {
                 var pair = items[i];
                 bool hasTranslation = !originalOnly && pair.Translation.Length > 0;
+                bool hasNotice = !originalOnly && !hasTranslation && pair.Notice.Length > 0;
                 PairPanel.Children.Add(new TextBlock
                 {
                     Text = pair.Original,
                     FontSize = originalSize,
                     Foreground = originalOnly ? TranslationBrush : OriginalBrush,
                     TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(0, i == 0 ? 0 : 8, 0, hasTranslation ? 1 : 0),
+                    Margin = new Thickness(0, i == 0 ? 0 : 8, 0, hasTranslation || hasNotice ? 1 : 0),
                 });
                 if (hasTranslation)
                 {
@@ -174,6 +176,16 @@ namespace LiveCaptionsTranslator
                         Text = pair.Translation,
                         FontSize = translationSize,
                         Foreground = TranslationBrush,
+                        TextWrapping = TextWrapping.Wrap,
+                    });
+                }
+                else if (hasNotice)
+                {
+                    PairPanel.Children.Add(new TextBlock
+                    {
+                        Text = pair.Notice,
+                        FontSize = translationSize,
+                        Foreground = FailureBrush,
                         TextWrapping = TextWrapping.Wrap,
                     });
                 }

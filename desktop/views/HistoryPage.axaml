@@ -42,6 +42,8 @@
                         Click="Export_Click" />
                 <Button x:Name="Delete" Content="全部删除" Classes="ghost" ToolTip.Tip="全部删除"
                         Click="Delete_Click" />
+                <Button x:Name="DeleteSelected" Content="删除选中" Classes="ghost" ToolTip.Tip="删除勾选的课程、课或句子"
+                        Click="DeleteSelected_Click" />
                 <Button x:Name="Refresh" Content="刷新" Classes="ghost" ToolTip.Tip="刷新" Click="Refresh_Click" />
             </StackPanel>
         </Grid>
@@ -152,15 +154,20 @@
                                 <DataTemplate x:DataType="m:TranslationHistoryEntry">
                                     <Border Padding="16,8" BorderThickness="0,0,0,1"
                                             BorderBrush="{DynamicResource DividerBrush}">
-                                        <Grid ColumnDefinitions="0.4*,*,*,0.3*">
-                                            <TextBlock Grid.Column="0" Margin="0,0,8,0" Classes="secondary"
+                                        <Grid ColumnDefinitions="Auto,0.4*,*,*,0.3*">
+                                            <CheckBox Grid.Column="0" MinWidth="0" Padding="0" Margin="0,0,8,0"
+                                                      VerticalAlignment="Center"
+                                                      Tag="{Binding Id}"
+                                                      IsCheckedChanged="HistoryChecked"
+                                                      ToolTip.Tip="选中后，用上面的“删除选中”一起删除" />
+                                            <TextBlock Grid.Column="1" Margin="0,0,8,0" Classes="secondary"
                                                        Text="{Binding Timestamp}" TextWrapping="Wrap"
                                                        ToolTip.Tip="{Binding TimestampFull}" />
-                                            <TextBlock Grid.Column="1" Margin="0,0,12,0" LineHeight="19"
-                                                       Text="{Binding SourceText}" TextWrapping="Wrap" />
                                             <TextBlock Grid.Column="2" Margin="0,0,12,0" LineHeight="19"
+                                                       Text="{Binding SourceText}" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Column="3" Margin="0,0,12,0" LineHeight="19"
                                                        Text="{Binding TranslatedText}" TextWrapping="Wrap" />
-                                            <TextBlock Grid.Column="3" Classes="secondary" Text="{Binding ApiUsed}"
+                                            <TextBlock Grid.Column="4" Classes="secondary" Text="{Binding ApiUsed}"
                                                        TextWrapping="Wrap" />
                                         </Grid>
                                     </Border>

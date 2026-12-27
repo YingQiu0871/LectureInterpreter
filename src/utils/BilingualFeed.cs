@@ -9,7 +9,18 @@ namespace LiveCaptionsTranslator.utils
     // background thread) when something to show may have changed.
     public sealed class BilingualFeed : IDisposable
     {
-        public record Pair(string Original, string Translation);
+        public record Pair(string Original, string Translation, string Notice = "");
+
+        // A failed translation is stored as its error text. The bilingual window shows that text instead of a
+        // blank line, so a failure is not mistaken for a sentence that is still being translated.
+        public static string FailureNotice(string text)
+        {
+            text = (text ?? string.Empty).Trim();
+            if (!text.Contains("[ERROR]") && !text.Contains("[WARNING]"))
+                return string.Empty;
+            string stripped = RegexPatterns.NoticePrefix().Replace(text, string.Empty).Trim();
+            return stripped.Length > 0 ? stripped : text;
+        }
 
         public const int MIN_SENTENCES = 1;
         public const int MAX_SENTENCES = 5;
@@ -64,10 +75,10 @@ namespace LiveCaptionsTranslator.utils
                     return null;
                 // The shown translation may still belong to the previous sentence.
                 string source = Normalize(Translator.Caption.OverlayTranslationSource);
-                string translation = source.Length > 0 && Normalize(original).StartsWith(source, StringComparison.Ordinal)
-                    ? LectureDocument.CleanTranslation(Translator.Caption.OverlayCurrentTranslation)
+                string raw = source.Length > 0 && Normalize(original).StartsWith(source, StringComparison.Ordinal)
+                    ? Translator.Caption.OverlayCurrentTranslation ?? string.Empty
                     : string.Empty;
-                return new Pair(original, translation);
+                return new Pair(original, LectureDocument.CleanTranslation(raw), FailureNotice(raw));
             }
         }
 
@@ -117,7 +128,10 @@ namespace LiveCaptionsTranslator.utils
                 try
                 {
                     var lines = await SectionLogger.LoadLastHistory(ClassSession.FirstHistoryId, sentences);
-                    pairs.AddRange(lines.Select(line => new Pair(line.SourceText.Trim(), LectureDocument.CleanTranslation(line.TranslatedText))));
+                    pairs.AddRange(lines.Select(line => new Pair(
+                        line.SourceText.Trim(),
+                        LectureDocument.CleanTranslation(line.TranslatedText),
+                        FailureNotice(line.TranslatedText))));
                 }
                 catch (Exception)
                 {

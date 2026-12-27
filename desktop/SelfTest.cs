@@ -405,20 +405,37 @@ namespace LiveCaptionsTranslator
                 if (OperatingSystem.IsWindows())
                     return "windows paths ignore case";
                 var setting = Translator.Setting ?? throw new InvalidOperationException("no settings");
-                string upper = Path.Combine(directory, "Lectures");
-                string lower = Path.Combine(directory, "lectures");
-                Directory.CreateDirectory(upper);
-                Directory.CreateDirectory(lower);
-                if (!Directory.Exists(upper) || !Directory.Exists(lower) ||
-                    string.Equals(upper, lower, StringComparison.Ordinal))
-                    return "this filesystem does not keep the two names apart";
-                string file = Path.Combine(upper, "keep.md");
-                File.WriteAllText(file, "keep");
-                setting.Lecture.SaveFolder = lower;
-                int left = LectureDocument.DeleteSavedFiles(new LectureRecord { FilePath = file });
-                if (left == 0 || !File.Exists(file))
-                    throw new InvalidOperationException("a file outside the current save folder was deleted");
-                return "kept";
+                string previous = setting.Lecture.SaveFolder;
+                try
+                {
+                    string upper = Path.Combine(directory, "Lectures");
+                    string lower = Path.Combine(directory, "lectures");
+                    Directory.CreateDirectory(upper);
+                    Directory.CreateDirectory(lower);
+                    string marker = Path.Combine(upper, "case-probe");
+                    File.WriteAllText(marker, "x");
+                    // The two names are different folders only when the volume keeps case apart.
+                    bool separate = Directory.Exists(lower) && !File.Exists(Path.Combine(lower, "case-probe"));
+                    string file = Path.Combine(upper, "keep.md");
+                    File.WriteAllText(file, "keep");
+                    setting.Lecture.SaveFolder = lower;
+                    int left = LectureDocument.DeleteSavedFiles(new LectureRecord { FilePath = file });
+                    if (separate)
+                    {
+                        if (left == 0 || !File.Exists(file))
+                            throw new InvalidOperationException("a file outside the current save folder was deleted");
+                        return "kept";
+                    }
+                    // Same folder under the other casing: macOS follows that volume, so the file is inside.
+                    if (left != 0 || File.Exists(file))
+                        throw new InvalidOperationException(
+                            "a file in the save folder was left because the path casing differed");
+                    return "case-insensitive volume deleted the file";
+                }
+                finally
+                {
+                    setting.Lecture.SaveFolder = previous;
+                }
             });
 
             Check("long chinese lecture file", () =>
@@ -592,6 +609,48 @@ namespace LiveCaptionsTranslator
                     !UpdateChecker.ShouldAnnounce(12, now.AddDays(-4), 12, now))
                     throw new InvalidOperationException("announcement rule is wrong");
                 return $"current build {(UpdateChecker.CurrentBuild?.ToString() ?? "none (development build)")}";
+            });
+
+            Check("audio device names", () =>
+            {
+                const string sinksText =
+                    "Sink #0\n" +
+                    "\tState: RUNNING\n" +
+                    "\tName: alsa_output.pci-0000_00_1f.3.analog-stereo\n" +
+                    "\tDescription: Built-in Audio Analog Stereo\n";
+                const string sourcesText =
+                    "Source #1\n" +
+                    "\tName: alsa_input.pci-0000_00_1f.3.analog-stereo\n" +
+                    "\tDescription: Built-in Audio Analog Stereo Microphone\n" +
+                    "Source #2\n" +
+                    "\tName: alsa_output.pci-0000_00_1f.3.analog-stereo.monitor\n" +
+                    "\tDescription: Monitor of Built-in Audio Analog Stereo\n";
+                var sinks = AudioDevices.ParsePulseVerbose(sinksText, "alsa_output.pci-0000_00_1f.3.analog-stereo", capture: false);
+                if (sinks.Count != 1 || sinks[0].Name != "Built-in Audio Analog Stereo" || !sinks[0].IsDefault)
+                    throw new InvalidOperationException("sink description was not used");
+                var sources = AudioDevices.ParsePulseVerbose(sourcesText, "alsa_input.pci-0000_00_1f.3.analog-stereo", capture: true);
+                if (sources.Count != 1 || sources[0].Name != "Built-in Audio Analog Stereo Microphone" ||
+                    sources[0].Id != "alsa_input.pci-0000_00_1f.3.analog-stereo")
+                    throw new InvalidOperationException("source description was not used, or a monitor was kept");
+                var shortList = AudioDevices.ParsePulseShort(
+                    "1\talsa_input.usb-mic\tmodule-alsa-card.c\ts16le 1ch 48000Hz\tRUNNING\n",
+                    "alsa_input.usb-mic", capture: true);
+                if (shortList.Count != 1 || shortList[0].Id != "alsa_input.usb-mic")
+                    throw new InvalidOperationException("short list fallback is wrong");
+                return sinks[0].Name;
+            });
+
+            Check("bilingual failure notice", () =>
+            {
+                if (BilingualFeed.FailureNotice("[ERROR] 翻译失败：超时") != "翻译失败：超时")
+                    throw new InvalidOperationException("error text was not kept as a notice");
+                if (BilingualFeed.FailureNotice("[ 123 ms] [ERROR] 翻译失败：超时") != "翻译失败：超时")
+                    throw new InvalidOperationException("timing prefix was not stripped from the notice");
+                if (BilingualFeed.FailureNotice("[WARNING] Unsupported API") != "Unsupported API")
+                    throw new InvalidOperationException("warning text was not kept as a notice");
+                if (BilingualFeed.FailureNotice("你好") != string.Empty || BilingualFeed.FailureNotice("N/A") != string.Empty)
+                    throw new InvalidOperationException("a normal translation was treated as a failure");
+                return "failed translations keep a hint";
             });
 
             Check("hotkeys", () =>
