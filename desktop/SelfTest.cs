@@ -405,20 +405,37 @@ namespace LiveCaptionsTranslator
                 if (OperatingSystem.IsWindows())
                     return "windows paths ignore case";
                 var setting = Translator.Setting ?? throw new InvalidOperationException("no settings");
-                string upper = Path.Combine(directory, "Lectures");
-                string lower = Path.Combine(directory, "lectures");
-                Directory.CreateDirectory(upper);
-                Directory.CreateDirectory(lower);
-                if (!Directory.Exists(upper) || !Directory.Exists(lower) ||
-                    string.Equals(upper, lower, StringComparison.Ordinal))
-                    return "this filesystem does not keep the two names apart";
-                string file = Path.Combine(upper, "keep.md");
-                File.WriteAllText(file, "keep");
-                setting.Lecture.SaveFolder = lower;
-                int left = LectureDocument.DeleteSavedFiles(new LectureRecord { FilePath = file });
-                if (left == 0 || !File.Exists(file))
-                    throw new InvalidOperationException("a file outside the current save folder was deleted");
-                return "kept";
+                string previous = setting.Lecture.SaveFolder;
+                try
+                {
+                    string upper = Path.Combine(directory, "Lectures");
+                    string lower = Path.Combine(directory, "lectures");
+                    Directory.CreateDirectory(upper);
+                    Directory.CreateDirectory(lower);
+                    string marker = Path.Combine(upper, "case-probe");
+                    File.WriteAllText(marker, "x");
+                    // The two names are different folders only when the volume keeps case apart.
+                    bool separate = Directory.Exists(lower) && !File.Exists(Path.Combine(lower, "case-probe"));
+                    string file = Path.Combine(upper, "keep.md");
+                    File.WriteAllText(file, "keep");
+                    setting.Lecture.SaveFolder = lower;
+                    int left = LectureDocument.DeleteSavedFiles(new LectureRecord { FilePath = file });
+                    if (separate)
+                    {
+                        if (left == 0 || !File.Exists(file))
+                            throw new InvalidOperationException("a file outside the current save folder was deleted");
+                        return "kept";
+                    }
+                    // Same folder under the other casing: macOS follows that volume, so the file is inside.
+                    if (left != 0 || File.Exists(file))
+                        throw new InvalidOperationException(
+                            "a file in the save folder was left because the path casing differed");
+                    return "case-insensitive volume deleted the file";
+                }
+                finally
+                {
+                    setting.Lecture.SaveFolder = previous;
+                }
             });
 
             Check("long chinese lecture file", () =>

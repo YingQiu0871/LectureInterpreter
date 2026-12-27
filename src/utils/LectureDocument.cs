@@ -322,10 +322,8 @@ namespace LiveCaptionsTranslator.utils
                 string root = Path.GetFullPath(SaveFolder).TrimEnd(Path.DirectorySeparatorChar)
                     + Path.DirectorySeparatorChar;
                 string path = Path.GetFullPath(lecture.FilePath);
-                // Windows paths ignore case; Linux does not, so Lectures and lectures are different folders.
-                var comparison = OperatingSystem.IsWindows()
-                    ? StringComparison.OrdinalIgnoreCase
-                    : StringComparison.Ordinal;
+                // Linux paths that differ only by case are different folders. macOS follows the volume in use.
+                var comparison = SavePathComparison(SaveFolder);
                 if (!path.StartsWith(root, comparison))
                     return 1;
                 foreach (string file in new[] { path, LectureNotes.DraftPath(lecture) })
@@ -347,6 +345,58 @@ namespace LiveCaptionsTranslator.utils
                 left++;
             }
             return left;
+        }
+
+        // Windows paths ignore case. Linux filesystems are case-sensitive. macOS is usually case-insensitive,
+        // but a volume can be either, so the volume that holds the save folder decides.
+        private static StringComparison SavePathComparison(string saveFolder)
+        {
+            if (OperatingSystem.IsWindows())
+                return StringComparison.OrdinalIgnoreCase;
+            if (OperatingSystem.IsLinux())
+                return StringComparison.Ordinal;
+            return FolderIgnoresCase(saveFolder) ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        }
+
+        private static bool FolderIgnoresCase(string folder)
+        {
+            string? probe = null;
+            try
+            {
+                string probeDir = Path.GetFullPath(folder);
+                while (!Directory.Exists(probeDir))
+                {
+                    string? parent = Path.GetDirectoryName(probeDir);
+                    if (string.IsNullOrEmpty(parent) || parent == probeDir)
+                    {
+                        probeDir = Path.GetTempPath();
+                        break;
+                    }
+                    probeDir = parent;
+                }
+
+                string token = "LctCase" + Guid.NewGuid().ToString("N");
+                probe = Path.Combine(probeDir, token);
+                File.WriteAllText(probe, string.Empty);
+                string flipped = Path.Combine(probeDir, token.ToLowerInvariant());
+                return !string.Equals(probe, flipped, StringComparison.Ordinal) && File.Exists(flipped);
+            }
+            catch (Exception)
+            {
+                // Without a probe, compare case-sensitively so a differently cased folder is left alone.
+                return false;
+            }
+            finally
+            {
+                try
+                {
+                    if (probe != null && File.Exists(probe))
+                        File.Delete(probe);
+                }
+                catch (Exception)
+                {
+                }
+            }
         }
 
         // Writes <save folder>\<course>\<lecture name>.md (replacing this lecture's earlier file) and returns its path.
