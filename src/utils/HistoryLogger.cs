@@ -15,6 +15,11 @@ namespace LiveCaptionsTranslator.utils
         // Whether the timestamps of very old versions (date texts) were converted in this run.
         private static bool timestampsMigrated = false;
 
+        // Changes with every "全部删除", after which ids restart from 1: what was read before it must not be written
+        // after it (a summary or paragraph still waiting for its answer).
+        private static int generation = 0;
+        public static int Generation => Volatile.Read(ref generation);
+
         static SQLiteHistoryLogger()
         {
             using var connection = Open();
@@ -144,7 +149,9 @@ namespace LiveCaptionsTranslator.utils
             string deleteQuery = "DELETE FROM TranslationHistory; DELETE FROM sqlite_sequence WHERE NAME='TranslationHistory'";
             await using var connection = Open();
             await using var command = new SqliteCommand(deleteQuery, connection);
+            Interlocked.Increment(ref generation);
             await command.ExecuteNonQueryAsync(token);
+            Interlocked.Increment(ref generation);
         }
 
         public static async Task DeleteRows(IEnumerable<long> ids)

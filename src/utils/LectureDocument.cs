@@ -189,6 +189,13 @@ namespace LiveCaptionsTranslator.utils
             var cleaned = new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim().TrimEnd('.');
             if (cleaned.Length > 100)
                 cleaned = cleaned[..100];
+            // Linux and macOS limit a file name in bytes (255 on ext4), and a Chinese character takes three: leave
+            // room for " (2).md" and " 笔记初稿.md".
+            if (!OperatingSystem.IsWindows())
+            {
+                while (Encoding.UTF8.GetByteCount(cleaned) > 200)
+                    cleaned = cleaned[..^(char.IsLowSurrogate(cleaned[^1]) ? 2 : 1)];
+            }
             return cleaned.Length == 0 ? "未命名" : cleaned;
         }
 

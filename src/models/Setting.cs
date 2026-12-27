@@ -508,6 +508,11 @@ namespace LiveCaptionsTranslator.models
             string temp = path + ".tmp";
             using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
             {
+#if !WINDOWS
+                // The file holds the API keys: for this user only. (Before anything is in it.)
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+#endif
                 stream.Write(content, 0, content.Length);
                 stream.Flush(true);
             }

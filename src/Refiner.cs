@@ -68,6 +68,7 @@ namespace LiveCaptionsTranslator
             if (!Enabled || lastRefinedId < 0 || ClassSession.FirstHistoryId < 0)
                 return;
 
+            int generation = SQLiteHistoryLogger.Generation;
             var lines = (await SectionLogger.LoadHistoryRange(lastRefinedId))
                 .Where(line => !string.IsNullOrWhiteSpace(line.SourceText))
                 .ToList();
@@ -102,9 +103,16 @@ namespace LiveCaptionsTranslator
                     .Where(text => text.Length > 0));
             }
 
+            // The history was cleared meanwhile: its ids will be used again, for other sentences.
+            if (generation != SQLiteHistoryLogger.Generation)
+                return;
             await SectionLogger.AddParagraph(batch[0].Time, batch[0].Id, batch[^1].Id, source, translation);
-            lastRefinedId = batch[^1].Id;
-            previousParagraph = source;
+            // Unless a new class has started (`Reset`) in the meantime.
+            if (batch[^1].Id > lastRefinedId)
+            {
+                lastRefinedId = batch[^1].Id;
+                previousParagraph = source;
+            }
             Speaker.EnqueueParagraph(translation);
             ParagraphRefined?.Invoke();
         }
